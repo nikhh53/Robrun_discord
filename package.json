@@ -1,0 +1,23 @@
+{
+  "name": "robrun-discord",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Discord-Bot für den Rob-Run-Clan: Settlement-Auswahl und manuelle Bestandsliste.",
+  "type": "module",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/index.js",
+    "check": "tsc -p tsconfig.json --noEmit",
+    "test": "npm run build && node --test tests/*.test.mjs"
+  },
+  "dependencies": {
+    "discord.js": "14.27.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "7.0.2"
+  }
+}

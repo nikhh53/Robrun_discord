@@ -1,0 +1,212 @@
+import {
+  ChannelType, Client, Events, GatewayIntentBits, MessageFlags, RESTJSONErrorCodes, SlashCommandBuilder,
+  type ButtonInteraction, type ChatInputCommandInteraction, type Interaction, type ModalSubmitInteraction, type StringSelectMenuInteraction
+} from "discord.js";
+import type { Config } from "./config.js";
+import { parseAmount, parseItems, parseSettlements } from "./lists.js";
+import { amountModal, bestandPanel, IDS, itemsModal, NO_SETTLEMENT, settlementPanel, settlementsModal } from "./panels.js";
+import type { PanelKind, Store } from "./store.js";
+
+const CLEANUP_INTERVAL_MS = 6 * 60 * 60 * 1000;
+
+const commands = [
+  new SlashCommandBuilder()
+    .setName("clan")
+    .setDescription("Clan-Panels verwalten")
+    .addSubcommand((sub) => sub.setName("settlements").setDescription("Das Settlement-Panel in diesem Kanal anlegen"))
+    .addSubcommand((sub) => sub.setName("bestand").setDescription("Das Bestands-Panel in diesem Kanal anlegen"))
+];
+
+const ephemeral = (content: string) => ({ content, flags: MessageFlags.Ephemeral as const });
+
+function hasRole(interaction: Interaction, roleId: string): boolean {
+  const roles = interaction.member?.roles;
+  return Array.isArray(roles) ? roles.includes(roleId) : roles?.cache.has(roleId) ?? false;
+}
+
+export class ClanBot {
+  private readonly client = new Client({ intents: [GatewayIntentBits.Guilds] });
+
+  constructor(private readonly config: Config, private readonly store: Store) {
+    this.client.once(Events.ClientReady, (client) => {
+      console.info(`Angemeldet als ${client.user.tag}`);
+      void client.application.commands.set(commands, config.guildId).catch((error: unknown) => console.error("Befehle konnten nicht registriert werden", error));
+      const cleanup = () => void this.forgetLeavers().catch((error: unknown) => console.error("Aufräumen fehlgeschlagen", error));
+      cleanup();
+      setInterval(cleanup, CLEANUP_INTERVAL_MS);
+    });
+    this.client.on(Events.InteractionCreate, (interaction) => void this.handle(interaction).catch(async (error: unknown) => {
+      console.error("Interaktion fehlgeschlagen", error);
+      if (interaction.isRepliable() && !interaction.replied && !interaction.deferred) {
+        await interaction.reply(ephemeral("Das hat nicht geklappt. Versuch es bitte gleich noch einmal.")).catch(() => undefined);
+      }
+    }));
+  }
+
+  async start(): Promise<void> {
+    await this.client.login(this.config.token);
+  }
+
+  async stop(): Promise<void> {
+    await this.client.destroy();
+  }
+
+  private isAdmin(interaction: Interaction): boolean {
+    return hasRole(interaction, this.config.adminRoleId);
+  }
+
+  private async handle(interaction: Interaction): Promise<void> {
+    if (!interaction.isRepliable()) return;
+    if (interaction.guildId !== this.config.guildId) {
+      await interaction.reply(ephemeral("Dieser Bot ist nur für den Clan-Server."));
+      return;
+    }
+    if (!this.isAdmin(interaction) && !hasRole(interaction, this.config.memberRoleId)) {
+      await interaction.reply(ephemeral("Das ist nur für Clan-Mitglieder."));
+      return;
+    }
+    if (interaction.isChatInputCommand()) return this.command(interaction);
+    if (interaction.isStringSelectMenu() && interaction.customId === IDS.settle) return this.chooseSettlement(interaction);
+    if (interaction.isStringSelectMenu() && interaction.customId === IDS.item) return this.openAmount(interaction);
+    if (interaction.isModalSubmit() && interaction.customId.startsWith(IDS.amountModal)) return this.saveAmount(interaction);
+    // Alles Weitere ist Verwalten und nur für die Leitung.
+    const manage = interaction.isButton() || interaction.isModalSubmit();
+    if (!manage) return;
+    if (!this.isAdmin(interaction)) {
+      await interaction.reply(ephemeral("Das darf nur die Leitung."));
+      return;
+    }
+    if (interaction.isButton() && interaction.customId === IDS.settleEdit) return this.openSettlements(interaction);
+    if (interaction.isButton() && interaction.customId === IDS.itemEdit) return this.openItems(interaction);
+    if (interaction.isModalSubmit() && interaction.customId === IDS.settleModal) return this.saveSettlements(interaction);
+    if (interaction.isModalSubmit() && interaction.customId === IDS.itemModal) return this.saveItems(interaction);
+  }
+
+  private async command(interaction: ChatInputCommandInteraction): Promise<void> {
+    if (interaction.commandName !== "clan") return;
+    if (!this.isAdmin(interaction)) {
+      await interaction.reply(ephemeral("Das darf nur die Leitung."));
+      return;
+    }
+    const channel = interaction.channel;
+    if (channel?.type !== ChannelType.GuildText) {
+      await interaction.reply(ephemeral("Das Panel geht nur in einem normalen Textkanal."));
+      return;
+    }
+    const kind = interaction.options.getSubcommand() as PanelKind;
+    await this.deletePanel(kind);
+    const posted = await channel.send(this.panel(kind));
+    this.store.setSetting(`${kind}_channel_id`, channel.id);
+    this.store.setSetting(`${kind}_message_id`, posted.id);
+    await interaction.reply(ephemeral("Das Panel steht. Änderungen erscheinen dort automatisch."));
+  }
+
+  private async chooseSettlement(interaction: StringSelectMenuInteraction): Promise<void> {
+    const value = interaction.values[0] ?? NO_SETTLEMENT;
+    const settlementId = value === NO_SETTLEMENT ? null : Number(value);
+    if (settlementId !== null && !this.store.settlements().some((settlement) => settlement.id === settlementId)) {
+      await interaction.reply(ephemeral("Dieses Settlement gibt es nicht mehr."));
+      return;
+    }
+    this.store.setResidence(interaction.user.id, settlementId);
+    await interaction.update(this.panel("settlements"));
+  }
+
+  private async openAmount(interaction: StringSelectMenuInteraction): Promise<void> {
+    const item = this.store.getItem(Number(interaction.values[0]));
+    if (!item) {
+      await interaction.reply(ephemeral("Dieses Item gibt es nicht mehr."));
+      return;
+    }
+    await interaction.showModal(amountModal(item, this.store.getAmount(item.id, interaction.user.id)));
+  }
+
+  private async saveAmount(interaction: ModalSubmitInteraction): Promise<void> {
+    const item = this.store.getItem(Number(interaction.customId.slice(IDS.amountModal.length)));
+    const amount = parseAmount(interaction.fields.getTextInputValue(IDS.amountText));
+    if (!item) {
+      await interaction.reply(ephemeral("Dieses Item gibt es nicht mehr."));
+      return;
+    }
+    if (amount === null) {
+      await interaction.reply(ephemeral("Bitte eine ganze Zahl von 0 bis 99999 eintragen."));
+      return;
+    }
+    this.store.setAmount(item.id, interaction.user.id, amount);
+    await interaction.reply(ephemeral(amount ? `Eingetragen: ${amount} × ${item.name}.` : `Du bist bei ${item.name} ausgetragen.`));
+    await this.refreshPanel("bestand");
+  }
+
+  private async openSettlements(interaction: ButtonInteraction): Promise<void> {
+    await interaction.showModal(settlementsModal(this.store.settlements()));
+  }
+
+  private async openItems(interaction: ButtonInteraction): Promise<void> {
+    await interaction.showModal(itemsModal(this.store.items()));
+  }
+
+  private async saveSettlements(interaction: ModalSubmitInteraction): Promise<void> {
+    const parsed = parseSettlements(interaction.fields.getTextInputValue(IDS.listText));
+    if (!parsed.ok) {
+      await interaction.reply(ephemeral(parsed.error));
+      return;
+    }
+    this.store.syncSettlements(parsed.value);
+    await interaction.reply(ephemeral("Die Settlements sind gespeichert."));
+    await this.refreshPanel("settlements");
+  }
+
+  private async saveItems(interaction: ModalSubmitInteraction): Promise<void> {
+    const parsed = parseItems(interaction.fields.getTextInputValue(IDS.listText));
+    if (!parsed.ok) {
+      await interaction.reply(ephemeral(parsed.error));
+      return;
+    }
+    this.store.syncItems(parsed.value);
+    await interaction.reply(ephemeral("Die Items sind gespeichert."));
+    await this.refreshPanel("bestand");
+  }
+
+  private panel(kind: PanelKind) {
+    return kind === "settlements"
+      ? settlementPanel(this.store.settlements(), this.store.residences())
+      : bestandPanel(this.store.items(), this.store.holdings());
+  }
+
+  private async panelChannel(kind: PanelKind) {
+    const channelId = this.store.getSetting(`${kind}_channel_id`);
+    const channel = channelId ? await this.client.channels.fetch(channelId).catch(() => null) : null;
+    return channel?.type === ChannelType.GuildText ? channel : null;
+  }
+
+  private async refreshPanel(kind: PanelKind): Promise<void> {
+    const messageId = this.store.getSetting(`${kind}_message_id`);
+    const channel = await this.panelChannel(kind);
+    if (!channel || !messageId) return;
+    await channel.messages.edit(messageId, this.panel(kind)).catch((error: unknown) => console.warn("Panel konnte nicht aktualisiert werden", error));
+  }
+
+  private async deletePanel(kind: PanelKind): Promise<void> {
+    const messageId = this.store.getSetting(`${kind}_message_id`);
+    if (!messageId) return;
+    const channel = await this.panelChannel(kind);
+    await channel?.messages.delete(messageId).catch(() => undefined);
+    this.store.setSetting(`${kind}_message_id`, null);
+  }
+
+  /** Wer den Server verlassen hat, wird vergessen. Der Bot braucht dafür keinen privilegierten Intent. */
+  private async forgetLeavers(): Promise<void> {
+    const guild = await this.client.guilds.fetch(this.config.guildId);
+    let forgotten = 0;
+    for (const userId of this.store.userIds()) {
+      try {
+        await guild.members.fetch(userId);
+      } catch (error) {
+        if ((error as { code?: number }).code !== RESTJSONErrorCodes.UnknownMember) continue;
+        this.store.forgetUser(userId);
+        forgotten++;
+      }
+    }
+    if (forgotten) await Promise.all([this.refreshPanel("settlements"), this.refreshPanel("bestand")]);
+  }
+}

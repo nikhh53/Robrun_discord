@@ -1,0 +1,32 @@
+name: robrun-discord-prod
+
+services:
+  bot:
+    build: .
+    restart: always
+    environment:
+      DISCORD_TOKEN: ${DISCORD_TOKEN:?DISCORD_TOKEN must be set in .env.production}
+      DISCORD_CLIENT_ID: ${DISCORD_CLIENT_ID:?DISCORD_CLIENT_ID must be set in .env.production}
+      DISCORD_GUILD_ID: ${DISCORD_GUILD_ID:?DISCORD_GUILD_ID must be set in .env.production}
+      ADMIN_ROLE_ID: ${ADMIN_ROLE_ID:?ADMIN_ROLE_ID must be set in .env.production}
+      MEMBER_ROLE_ID: ${MEMBER_ROLE_ID:?MEMBER_ROLE_ID must be set in .env.production}
+      DATABASE_PATH: /data/clanbot.db
+    volumes:
+      - clanbot_data:/data
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    mem_limit: 256m
+    pids_limit: 100
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+volumes:
+  clanbot_data:
