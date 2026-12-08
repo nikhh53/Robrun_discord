@@ -1,16 +1,29 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { parseAmount, parseItems, parseSettlements } from "../dist/lists.js";
+import { DEFAULT_SETTLEMENTS, parseAmount, parseItems, parsePlot, parseSettlements } from "../dist/lists.js";
 
-test("Settlements: eine pro Zeile, Leerzeilen fallen weg", () => {
-  assert.deepEqual(parseSettlements("  Nord \n\nSüd\n"), { ok: true, value: ["Nord", "Süd"] });
+test("Settlements: Name und Stufe pro Zeile", () => {
+  assert.deepEqual(parseSettlements("  Highlands | 3 \n\nDustbowl | T1\n"), { ok: true, value: [{ name: "Highlands", tier: 3 }, { name: "Dustbowl", tier: 1 }] });
   assert.equal(parseSettlements("").ok, true);
 });
 
-test("Settlements: doppelte, zu lange und zu viele werden abgelehnt", () => {
-  assert.equal(parseSettlements("Nord\nnord").ok, false);
-  assert.equal(parseSettlements("x".repeat(41)).ok, false);
-  assert.equal(parseSettlements(Array.from({ length: 26 }, (_, index) => `S${index}`).join("\n")).ok, false);
+test("Settlements: fehlende Stufe, doppelte, zu lange und zu viele werden abgelehnt", () => {
+  assert.equal(parseSettlements("Nord").ok, false);
+  assert.equal(parseSettlements("Nord | 4").ok, false);
+  assert.equal(parseSettlements("Nord | 1\nnord | 2").ok, false);
+  assert.equal(parseSettlements(`${"x".repeat(41)} | 1`).ok, false);
+  assert.equal(parseSettlements(Array.from({ length: 26 }, (_, index) => `S${index} | 1`).join("\n")).ok, false);
+});
+
+test("Die Vorbelegung ist selbst eine gültige Liste", () => {
+  const text = DEFAULT_SETTLEMENTS.map((settlement) => `${settlement.name} | ${settlement.tier}`).join("\n");
+  assert.deepEqual(parseSettlements(text), { ok: true, value: DEFAULT_SETTLEMENTS });
+});
+
+test("Platznummer: leer, mit Raute oder 1 bis 999", () => {
+  assert.deepEqual(parsePlot(""), { ok: true, value: null });
+  assert.deepEqual(parsePlot(" #23 "), { ok: true, value: 23 });
+  for (const bad of ["0", "-1", "abc", "1000", "2.5"]) assert.equal(parsePlot(bad).ok, false);
 });
 
 test("Items: Name mit und ohne Soll", () => {

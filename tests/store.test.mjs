@@ -7,30 +7,45 @@ const ID_B = "222222222222222222";
 
 test("Settlements abgleichen: Bekannte behalten ihre Mitglieder, gestrichene verlieren sie", () => {
   const store = new Store(":memory:");
-  store.syncSettlements(["Nord", "Süd"]);
+  store.syncSettlements([{ name: "Nord", tier: 1 }, { name: "Süd", tier: 2 }]);
   const [nord, sued] = store.settlements();
-  store.setResidence(ID_A, nord.id);
+  store.setResidence(ID_A, nord.id, 23);
   store.setResidence(ID_B, sued.id);
 
-  store.syncSettlements(["Süd", "Ost", "nord"]);
-  assert.deepEqual(store.settlements().map((settlement) => settlement.name), ["Süd", "Ost", "nord"]);
-  assert.equal(store.settlements()[2].id, nord.id);
+  store.syncSettlements([{ name: "Süd", tier: 2 }, { name: "Ost", tier: 3 }, { name: "nord", tier: 2 }]);
+  assert.deepEqual(store.settlements().map((settlement) => [settlement.name, settlement.tier]), [["Süd", 2], ["nord", 2], ["Ost", 3]]);
   assert.equal(store.residences().length, 2);
+  assert.equal(store.residences().find((residence) => residence.userId === ID_A).plot, 23);
 
-  store.syncSettlements(["Ost"]);
+  store.syncSettlements([{ name: "Ost", tier: 3 }]);
   assert.deepEqual(store.residences(), []);
   store.close();
 });
 
-test("Wechseln und Austragen", () => {
+test("Wechseln, Platz ändern und Austragen", () => {
   const store = new Store(":memory:");
-  store.syncSettlements(["Nord", "Süd"]);
+  store.syncSettlements([{ name: "Nord", tier: 1 }, { name: "Süd", tier: 2 }]);
   const [nord, sued] = store.settlements();
-  store.setResidence(ID_A, nord.id);
-  store.setResidence(ID_A, sued.id);
-  assert.deepEqual(store.residences().map((residence) => ({ ...residence })), [{ userId: ID_A, settlementId: sued.id }]);
+  store.setResidence(ID_A, nord.id, 5);
+  store.setResidence(ID_A, sued.id, 7);
+  assert.deepEqual(store.residences().map((residence) => ({ ...residence })), [{ userId: ID_A, settlementId: sued.id, plot: 7 }]);
   store.setResidence(ID_A, null);
   assert.deepEqual(store.residences(), []);
+  store.close();
+});
+
+test("Ein Platz gehört nur einer Person, ohne Platznummer gibt es keine Grenze", () => {
+  const store = new Store(":memory:");
+  store.syncSettlements([{ name: "Nord", tier: 1 }, { name: "Süd", tier: 1 }]);
+  const [nord, sued] = store.settlements();
+  store.setResidence(ID_A, nord.id, 23);
+  assert.equal(store.plotOwner(nord.id, 23), ID_A);
+  assert.equal(store.plotOwner(sued.id, 23), null);
+  assert.throws(() => store.setResidence(ID_B, nord.id, 23));
+  store.setResidence(ID_B, sued.id, 23);
+  store.setResidence(ID_A, nord.id);
+  store.setResidence(ID_B, nord.id);
+  assert.equal(store.residences().length, 2);
   store.close();
 });
 
@@ -64,7 +79,7 @@ test("Items abgleichen: Bekannte behalten ihre Mengen, gestrichene verlieren sie
 
 test("Vergessen löscht Settlement und Mengen einer Person", () => {
   const store = new Store(":memory:");
-  store.syncSettlements(["Nord"]);
+  store.syncSettlements([{ name: "Nord", tier: 1 }]);
   store.syncItems([{ name: "Decoder", target: null }]);
   store.setResidence(ID_A, store.settlements()[0].id);
   store.setAmount(store.items()[0].id, ID_A, 3);

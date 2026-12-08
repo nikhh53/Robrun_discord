@@ -2,15 +2,20 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { bestandPanel, settlementPanel } from "../dist/panels.js";
 
-const text = (panel) => JSON.stringify(panel.components[0].toJSON());
+const text = (panel) => JSON.stringify(panel.components.map((component) => component.toJSON()));
 const ID_A = "111111111111111111";
 const ID_B = "222222222222222222";
 
-test("Settlement-Panel zeigt Mitglieder je Settlement und pingt niemanden", () => {
-  const panel = settlementPanel([{ id: 1, name: "Nord" }, { id: 2, name: "Süd" }], [{ userId: ID_A, settlementId: 1 }]);
-  assert.match(text(panel), /Nord\*\* · 1/);
-  assert.match(text(panel), new RegExp(`<@${ID_A}>`));
-  assert.match(text(panel), /niemand/);
+test("Settlement-Panel gruppiert nach Stufe, zeigt Platz und pingt niemanden", () => {
+  const panel = settlementPanel(
+    [{ id: 1, name: "Dustbowl", tier: 1 }, { id: 2, name: "Highlands", tier: 3 }, { id: 3, name: "Fallrock", tier: 2 }],
+    [{ userId: ID_A, settlementId: 2, plot: 23 }, { userId: ID_B, settlementId: 2, plot: null }]
+  );
+  const json = text(panel);
+  assert.match(json, /Highlands\*\* · 2/);
+  assert.match(json, new RegExp(`\\*\\*#23\\*\\* <@${ID_A}>`));
+  assert.match(json, /leer: Dustbowl/);
+  assert.ok(json.indexOf("Stufe 1") < json.indexOf("Stufe 2") && json.indexOf("Stufe 2") < json.indexOf("Stufe 3"));
   assert.deepEqual(panel.allowedMentions, { parse: [] });
 });
 
@@ -25,6 +30,7 @@ test("Bestands-Panel summiert, vergleicht mit dem Soll und nennt den Hauptlagero
   );
   const json = text(panel);
   assert.match(json, /Decoder\*\* · 10 von 10 ✅/);
+  assert.match(json, /🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 100 %/);
   assert.match(json, /Seil\*\* · 0/);
   assert.match(json, new RegExp(`📦 <@${ID_B}> \\*\\*6\\*\\*`));
   assert.match(json, new RegExp(`außerdem bei <@${ID_A}> 4`));
@@ -38,5 +44,5 @@ test("Lange Listen passen in die Nachricht", () => {
 });
 
 function panelContent(panel) {
-  return panel.components[0].toJSON().components.filter((part) => part.type === 10).map((part) => part.content).join("");
+  return panel.components.flatMap((component) => component.toJSON().components).filter((part) => part.type === 10).map((part) => part.content).join("");
 }

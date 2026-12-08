@@ -3,8 +3,8 @@ import {
   type ButtonInteraction, type ChatInputCommandInteraction, type Interaction, type ModalSubmitInteraction, type StringSelectMenuInteraction
 } from "discord.js";
 import type { Config } from "./config.js";
-import { parseAmount, parseItems, parseSettlements } from "./lists.js";
-import { amountModal, bestandPanel, IDS, itemsModal, NO_SETTLEMENT, settlementPanel, settlementsModal } from "./panels.js";
+import { parseAmount, parseItems, parsePlot, parseSettlements } from "./lists.js";
+import { amountModal, bestandPanel, IDS, itemsModal, NO_SETTLEMENT, plotModal, settlementPanel, settlementsModal } from "./panels.js";
 import type { PanelKind, Store } from "./store.js";
 
 const CLEANUP_INTERVAL_MS = 6 * 60 * 60 * 1000;
@@ -69,6 +69,7 @@ export class ClanBot {
     if (interaction.isStringSelectMenu() && interaction.customId === IDS.settle) return this.chooseSettlement(interaction);
     if (interaction.isStringSelectMenu() && interaction.customId === IDS.item) return this.openAmount(interaction);
     if (interaction.isModalSubmit() && interaction.customId.startsWith(IDS.amountModal)) return this.saveAmount(interaction);
+    if (interaction.isModalSubmit() && interaction.customId.startsWith(IDS.plotModal)) return this.saveResidence(interaction);
     // Alles Weitere ist Verwalten und nur für die Leitung.
     const manage = interaction.isButton() || interaction.isModalSubmit();
     if (!manage) return;
@@ -103,13 +104,39 @@ export class ClanBot {
 
   private async chooseSettlement(interaction: StringSelectMenuInteraction): Promise<void> {
     const value = interaction.values[0] ?? NO_SETTLEMENT;
-    const settlementId = value === NO_SETTLEMENT ? null : Number(value);
-    if (settlementId !== null && !this.store.settlements().some((settlement) => settlement.id === settlementId)) {
+    if (value === NO_SETTLEMENT) {
+      this.store.setResidence(interaction.user.id, null);
+      await interaction.update(this.panel("settlements"));
+      return;
+    }
+    const settlement = this.store.getSettlement(Number(value));
+    if (!settlement) {
       await interaction.reply(ephemeral("Dieses Settlement gibt es nicht mehr."));
       return;
     }
-    this.store.setResidence(interaction.user.id, settlementId);
-    await interaction.update(this.panel("settlements"));
+    const own = this.store.residences().find((residence) => residence.userId === interaction.user.id);
+    await interaction.showModal(plotModal(settlement, own?.settlementId === settlement.id ? own.plot : null));
+  }
+
+  private async saveResidence(interaction: ModalSubmitInteraction): Promise<void> {
+    const settlement = this.store.getSettlement(Number(interaction.customId.slice(IDS.plotModal.length)));
+    const plot = parsePlot(interaction.fields.getTextInputValue(IDS.plotText));
+    if (!settlement) {
+      await interaction.reply(ephemeral("Dieses Settlement gibt es nicht mehr."));
+      return;
+    }
+    if (!plot.ok) {
+      await interaction.reply(ephemeral(plot.error));
+      return;
+    }
+    const owner = plot.value === null ? null : this.store.plotOwner(settlement.id, plot.value);
+    if (owner && owner !== interaction.user.id) {
+      await interaction.reply(ephemeral(`${settlement.name} #${plot.value} ist schon vergeben an <@${owner}>. Stimmt die Nummer?`));
+      return;
+    }
+    this.store.setResidence(interaction.user.id, settlement.id, plot.value);
+    await interaction.reply(ephemeral(`Eingetragen: ${settlement.name}${plot.value === null ? "" : ` #${plot.value}`}.`));
+    await this.refreshPanel("settlements");
   }
 
   private async openAmount(interaction: StringSelectMenuInteraction): Promise<void> {

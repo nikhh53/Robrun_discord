@@ -1,9 +1,11 @@
 import { DatabaseSync } from "node:sqlite";
-import type { ItemInput } from "./lists.js";
+import type { ItemInput, SettlementInput } from "./lists.js";
 
 export interface Settlement {
   id: number;
   name: string;
+  /** Stufe des Distrikts, 1 bis 3. */
+  tier: number;
 }
 
 export interface Item {
@@ -21,6 +23,8 @@ export interface Holding {
 export interface Residence {
   userId: string;
   settlementId: number;
+  /** Platznummer im Settlement, null wenn nicht angegeben. */
+  plot: number | null;
 }
 
 export type PanelKind = "settlements" | "bestand";
@@ -30,12 +34,15 @@ const SCHEMA = `
   CREATE TABLE IF NOT EXISTS settlements (
     id INTEGER PRIMARY KEY,
     name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    tier INTEGER NOT NULL,
     position INTEGER NOT NULL
   );
   CREATE TABLE IF NOT EXISTS residences (
     user_id TEXT PRIMARY KEY,
-    settlement_id INTEGER NOT NULL REFERENCES settlements (id) ON DELETE CASCADE
+    settlement_id INTEGER NOT NULL REFERENCES settlements (id) ON DELETE CASCADE,
+    plot INTEGER
   );
+  CREATE UNIQUE INDEX IF NOT EXISTS residences_plot ON residences (settlement_id, plot) WHERE plot IS NOT NULL;
   CREATE TABLE IF NOT EXISTS items (
     id INTEGER PRIMARY KEY,
     name TEXT NOT NULL UNIQUE COLLATE NOCASE,
@@ -65,20 +72,24 @@ export class Store {
   }
 
   settlements(): Settlement[] {
-    return this.db.prepare("SELECT id, name FROM settlements ORDER BY position").all() as unknown as Settlement[];
+    return this.db.prepare("SELECT id, name, tier FROM settlements ORDER BY tier, position").all() as unknown as Settlement[];
+  }
+
+  getSettlement(id: number): Settlement | null {
+    return (this.db.prepare("SELECT id, name, tier FROM settlements WHERE id = ?").get(id) as unknown as Settlement | undefined) ?? null;
   }
 
   /** Gleicht die Liste mit den Namen ab: Bekannte bleiben samt Mitgliedern, neue kommen dazu, fehlende fallen weg. */
-  syncSettlements(names: string[]): void {
+  syncSettlements(inputs: SettlementInput[]): void {
     this.transaction(() => {
       const kept: number[] = [];
-      names.forEach((name, position) => {
+      inputs.forEach(({ name, tier }, position) => {
         const row = this.db.prepare("SELECT id FROM settlements WHERE name = ?").get(name);
         if (row) {
-          this.db.prepare("UPDATE settlements SET name = ?, position = ? WHERE id = ?").run(name, position, row.id as number);
+          this.db.prepare("UPDATE settlements SET name = ?, tier = ?, position = ? WHERE id = ?").run(name, tier, position, row.id as number);
           kept.push(row.id as number);
         } else {
-          kept.push(Number(this.db.prepare("INSERT INTO settlements (name, position) VALUES (?, ?)").run(name, position).lastInsertRowid));
+          kept.push(Number(this.db.prepare("INSERT INTO settlements (name, tier, position) VALUES (?, ?, ?)").run(name, tier, position).lastInsertRowid));
         }
       });
       this.deleteExcept("settlements", kept);
@@ -86,13 +97,19 @@ export class Store {
   }
 
   residences(): Residence[] {
-    return this.db.prepare("SELECT user_id AS userId, settlement_id AS settlementId FROM residences").all() as unknown as Residence[];
+    return this.db.prepare("SELECT user_id AS userId, settlement_id AS settlementId, plot FROM residences").all() as unknown as Residence[];
   }
 
-  /** Setzt das Settlement einer Person; null trägt sie aus. */
-  setResidence(userId: string, settlementId: number | null): void {
+  /** Wer den Platz belegt, null wenn er frei ist. */
+  plotOwner(settlementId: number, plot: number): string | null {
+    const row = this.db.prepare("SELECT user_id AS userId FROM residences WHERE settlement_id = ? AND plot = ?").get(settlementId, plot);
+    return row ? String(row.userId) : null;
+  }
+
+  /** Setzt Settlement und Platz einer Person; null trägt sie aus. */
+  setResidence(userId: string, settlementId: number | null, plot: number | null = null): void {
     if (settlementId === null) this.db.prepare("DELETE FROM residences WHERE user_id = ?").run(userId);
-    else this.db.prepare("INSERT INTO residences (user_id, settlement_id) VALUES (?, ?) ON CONFLICT (user_id) DO UPDATE SET settlement_id = excluded.settlement_id").run(userId, settlementId);
+    else this.db.prepare("INSERT INTO residences (user_id, settlement_id, plot) VALUES (?, ?, ?) ON CONFLICT (user_id) DO UPDATE SET settlement_id = excluded.settlement_id, plot = excluded.plot").run(userId, settlementId, plot);
   }
 
   items(): Item[] {

@@ -1,13 +1,17 @@
 import {
   ActionRowBuilder, ButtonBuilder, ButtonStyle, ContainerBuilder, LabelBuilder, MessageFlags, ModalBuilder,
-  StringSelectMenuBuilder, TextDisplayBuilder, TextInputBuilder, TextInputStyle, UserSelectMenuBuilder
+  SeparatorBuilder, StringSelectMenuBuilder, TextDisplayBuilder, TextInputBuilder, TextInputStyle, UserSelectMenuBuilder
 } from "discord.js";
+import { DEFAULT_SETTLEMENTS, TIERS } from "./lists.js";
 import type { Holding, Item, Residence, Settlement } from "./store.js";
 
 export const IDS = {
   settle: "cl:settle",
   settleEdit: "cl:settle:edit",
   settleModal: "cl:settle:modal",
+  // Mit angehängter Settlement-ID, z. B. "cl:plot:4".
+  plotModal: "cl:plot:",
+  plotText: "cl:plot:text",
   item: "cl:item",
   itemEdit: "cl:item:edit",
   itemModal: "cl:item:modal",
@@ -22,14 +26,17 @@ export const NO_SETTLEMENT = "none";
 
 // Discord erlaubt in einer Components-v2-Nachricht insgesamt 4000 Zeichen Text.
 const TEXT_BUDGET = 3600;
+const TIER_BUDGET = 1100;
 const ACCENT = 0x2f9e6b;
+const TIER_COLORS: Record<number, number> = { 1: 0x2f9e6b, 2: 0xe0a030, 3: 0x8b5cf6 };
+const BAR_LENGTH = 10;
 const LIST_MAX_LENGTH = 1500;
 const MODAL_TITLE_NAME = 30;
 
 type Message = { components: ContainerBuilder[]; flags: typeof MessageFlags.IsComponentsV2; allowedMentions: { parse: [] } };
 
-function message(container: ContainerBuilder): Message {
-  return { components: [container], flags: MessageFlags.IsComponentsV2, allowedMentions: { parse: [] } };
+function message(...containers: ContainerBuilder[]): Message {
+  return { components: containers, flags: MessageFlags.IsComponentsV2, allowedMentions: { parse: [] } };
 }
 
 function truncate(text: string, budget: number): string {
@@ -41,54 +48,92 @@ function truncate(text: string, budget: number): string {
 
 const mention = (userId: string) => `<@${userId}>`;
 
+const text = (content: string) => new TextDisplayBuilder().setContent(content);
+
+function occupants(residences: Residence[]): string {
+  const sorted = [...residences].sort((a, b) => (a.plot ?? Infinity) - (b.plot ?? Infinity));
+  return sorted.map((residence) => (residence.plot === null ? mention(residence.userId) : `**#${residence.plot}** ${mention(residence.userId)}`)).join(" · ");
+}
+
 export function settlementPanel(settlements: Settlement[], residences: Residence[]): Message {
-  const lines = ["## Settlements", "Wähle unten dein Settlement. Du kannst jederzeit wechseln oder dich austragen."];
-  const container = new ContainerBuilder().setAccentColor(ACCENT);
-  if (!settlements.length) lines.push("", "-# Noch keine Settlements angelegt. Die Leitung kann sie unten verwalten.");
-  for (const settlement of settlements) {
-    const people = residences.filter((residence) => residence.settlementId === settlement.id).map((residence) => mention(residence.userId));
-    lines.push("", `**${settlement.name}** · ${people.length}`, people.length ? people.join(" ") : "-# niemand");
+  const head = new ContainerBuilder().setAccentColor(ACCENT).addTextDisplayComponents(text(
+    "## 🏘️ Settlements\nWähle unten deinen Distrikt und trage deine Platznummer ein, z. B. **Highlands #23**. Wechseln und austragen geht jederzeit."
+    + (settlements.length ? "" : "\n\n-# Noch keine Settlements angelegt. Die Leitung kann sie unten verwalten.")
+  ));
+  const containers = [head];
+  for (const tier of TIERS) {
+    const inTier = settlements.filter((settlement) => settlement.tier === tier);
+    if (!inTier.length) continue;
+    const full = inTier.filter((settlement) => residences.some((residence) => residence.settlementId === settlement.id));
+    const empty = inTier.filter((settlement) => !full.includes(settlement));
+    const lines = [`### Stufe ${tier}`];
+    for (const settlement of full) {
+      const people = residences.filter((residence) => residence.settlementId === settlement.id);
+      lines.push(`**${settlement.name}** · ${people.length}`, occupants(people));
+    }
+    if (empty.length) lines.push(`-# leer: ${empty.map((settlement) => settlement.name).join(" · ")}`);
+    containers.push(new ContainerBuilder().setAccentColor(TIER_COLORS[tier] ?? ACCENT).addTextDisplayComponents(text(truncate(lines.join("\n"), TIER_BUDGET))));
   }
-  if (settlements.length) lines.push("", `-# ${residences.length} eingetragen`);
-  container.addTextDisplayComponents(new TextDisplayBuilder().setContent(truncate(lines.join("\n"), TEXT_BUDGET)));
+  const controls = new ContainerBuilder().setAccentColor(ACCENT);
   if (settlements.length) {
-    container.addActionRowComponents(new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(
-      new StringSelectMenuBuilder().setCustomId(IDS.settle).setPlaceholder("In welchem Settlement bist du?").addOptions(
-        ...settlements.map((settlement) => ({ label: settlement.name, value: String(settlement.id) })),
+    controls.addActionRowComponents(new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(
+      new StringSelectMenuBuilder().setCustomId(IDS.settle).setPlaceholder("In welchem Distrikt wohnst du?").addOptions(
+        ...settlements.map((settlement) => ({ label: settlement.name, value: String(settlement.id), description: `Stufe ${settlement.tier}` })),
         { label: "Keins / austragen", value: NO_SETTLEMENT }
       )
     ));
   }
-  container.addActionRowComponents(new ActionRowBuilder<ButtonBuilder>().addComponents(
+  controls.addActionRowComponents(new ActionRowBuilder<ButtonBuilder>().addComponents(
     new ButtonBuilder().setCustomId(IDS.settleEdit).setLabel("Settlements verwalten").setStyle(ButtonStyle.Secondary)
   ));
-  return message(container);
+  containers.push(controls);
+  return message(...containers);
+}
+
+function bar(total: number, target: number): string {
+  const filled = Math.min(BAR_LENGTH, Math.round((total / target) * BAR_LENGTH));
+  return `${"🟩".repeat(filled)}${"⬛".repeat(BAR_LENGTH - filled)} ${Math.min(100, Math.round((total / target) * 100))} %`;
 }
 
 export function bestandPanel(items: Item[], holdings: Holding[]): Message {
-  const lines = ["## Bestand", "Der Hauptteil liegt bei einer Person, Rest kann bei anderen lagern. Wähle unten ein Item und trage ein, wie viel bei wem liegt. Alles von Hand."];
-  const container = new ContainerBuilder().setAccentColor(ACCENT);
-  if (!items.length) lines.push("", "-# Noch keine Items angelegt. Die Leitung kann sie unten verwalten.");
-  for (const item of items) {
+  const head = new ContainerBuilder().setAccentColor(ACCENT).addTextDisplayComponents(text(
+    "## 📦 Bestand\nDer Hauptteil liegt bei einer Person, Rest kann bei anderen lagern. Wähle unten ein Item und trage ein, wie viel bei wem liegt. Alles von Hand."
+    + (items.length ? "" : "\n\n-# Noch keine Items angelegt. Die Leitung kann sie unten verwalten.")
+  ));
+  const list = new ContainerBuilder().setAccentColor(ACCENT);
+  const budget = Math.floor(TEXT_BUDGET / Math.max(items.length, 1));
+  items.forEach((item, index) => {
     const [main, ...others] = holdings.filter((holding) => holding.itemId === item.id).sort((a, b) => b.amount - a.amount);
-    const owners = main ? [main, ...others] : [];
-    const total = owners.reduce((sum, holding) => sum + holding.amount, 0);
-    const state = item.target === null ? `${total}` : `${total} von ${item.target}${total >= item.target ? " ✅" : ""}`;
-    lines.push("", `**${item.name}** · ${state}`, main ? `📦 ${mention(main.userId)} **${main.amount}**` : "-# noch niemand");
+    const total = [main, ...others].reduce((sum, holding) => sum + (holding?.amount ?? 0), 0);
+    const lines = [`**${item.name}** · ${item.target === null ? total : `${total} von ${item.target}${total >= item.target ? " ✅" : ""}`}`];
+    if (item.target !== null) lines.push(bar(total, item.target));
+    lines.push(main ? `📦 ${mention(main.userId)} **${main.amount}**` : "-# noch niemand");
     if (others.length) lines.push(`-# außerdem bei ${others.map((holding) => `${mention(holding.userId)} ${holding.amount}`).join(" · ")}`);
-  }
-  container.addTextDisplayComponents(new TextDisplayBuilder().setContent(truncate(lines.join("\n"), TEXT_BUDGET)));
+    if (index) list.addSeparatorComponents(new SeparatorBuilder());
+    list.addTextDisplayComponents(text(truncate(lines.join("\n"), budget)));
+  });
+  const controls = new ContainerBuilder().setAccentColor(ACCENT);
   if (items.length) {
-    container.addActionRowComponents(new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(
+    controls.addActionRowComponents(new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(
       new StringSelectMenuBuilder().setCustomId(IDS.item).setPlaceholder("Item wählen und Menge eintragen").addOptions(
         items.map((item) => ({ label: item.name, value: String(item.id), ...(item.target === null ? {} : { description: `Soll: ${item.target}` }) }))
       )
     ));
   }
-  container.addActionRowComponents(new ActionRowBuilder<ButtonBuilder>().addComponents(
+  controls.addActionRowComponents(new ActionRowBuilder<ButtonBuilder>().addComponents(
     new ButtonBuilder().setCustomId(IDS.itemEdit).setLabel("Items verwalten").setStyle(ButtonStyle.Secondary)
   ));
-  return message(container);
+  return message(...(items.length ? [head, list, controls] : [head, controls]));
+}
+
+/** Formular für die Platznummer im gewählten Settlement. */
+export function plotModal(settlement: Settlement, current: number | null): ModalBuilder {
+  const input = new TextInputBuilder().setCustomId(IDS.plotText).setStyle(TextInputStyle.Short).setRequired(false).setMaxLength(4).setPlaceholder("z. B. 23");
+  if (current !== null) input.setValue(String(current));
+  return new ModalBuilder()
+    .setCustomId(`${IDS.plotModal}${settlement.id}`)
+    .setTitle(`${settlement.name.slice(0, MODAL_TITLE_NAME)} (Stufe ${settlement.tier})`)
+    .addLabelComponents(new LabelBuilder().setLabel("Deine Platznummer").setDescription("Leer lassen, wenn du sie nicht weißt.").setTextInputComponent(input));
 }
 
 /** Formular für die Menge eines Items: wer sie lagert und wie viel. */
@@ -115,7 +160,8 @@ function listModal(customId: string, title: string, label: string, description: 
 }
 
 export function settlementsModal(settlements: Settlement[]): ModalBuilder {
-  return listModal(IDS.settleModal, "Settlements verwalten", "Settlements", "Eins pro Zeile. Gestrichene verlieren ihre Mitglieder.", settlements.map((settlement) => settlement.name).join("\n"));
+  const current = (settlements.length ? settlements : DEFAULT_SETTLEMENTS).map((settlement) => `${settlement.name} | ${settlement.tier}`).join("\n");
+  return listModal(IDS.settleModal, "Settlements verwalten", "Settlements mit Stufe", "Eins pro Zeile: Name | Stufe (1-3). Gestrichene verlieren ihre Mitglieder.", current);
 }
 
 export function itemsModal(items: Item[]): ModalBuilder {
