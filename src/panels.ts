@@ -1,6 +1,6 @@
 import {
   ActionRowBuilder, ButtonBuilder, ButtonStyle, ContainerBuilder, LabelBuilder, MessageFlags, ModalBuilder,
-  StringSelectMenuBuilder, TextDisplayBuilder, TextInputBuilder, TextInputStyle
+  StringSelectMenuBuilder, TextDisplayBuilder, TextInputBuilder, TextInputStyle, UserSelectMenuBuilder
 } from "discord.js";
 import type { Holding, Item, Residence, Settlement } from "./store.js";
 
@@ -14,7 +14,8 @@ export const IDS = {
   listText: "cl:list:text",
   // Mit angehängter Item-ID, z. B. "cl:amount:3".
   amountModal: "cl:amount:",
-  amountText: "cl:amount:text"
+  amountText: "cl:amount:text",
+  amountUser: "cl:amount:user"
 } as const;
 
 export const NO_SETTLEMENT = "none";
@@ -65,14 +66,16 @@ export function settlementPanel(settlements: Settlement[], residences: Residence
 }
 
 export function bestandPanel(items: Item[], holdings: Holding[]): Message {
-  const lines = ["## Bestand", "Wähle unten ein Item und trage ein, wie viele du hast. Alles von Hand, 0 trägt dich aus."];
+  const lines = ["## Bestand", "Der Hauptteil liegt bei einer Person, Rest kann bei anderen lagern. Wähle unten ein Item und trage ein, wie viel bei wem liegt. Alles von Hand."];
   const container = new ContainerBuilder().setAccentColor(ACCENT);
   if (!items.length) lines.push("", "-# Noch keine Items angelegt. Die Leitung kann sie unten verwalten.");
   for (const item of items) {
-    const owners = holdings.filter((holding) => holding.itemId === item.id).sort((a, b) => b.amount - a.amount);
+    const [main, ...others] = holdings.filter((holding) => holding.itemId === item.id).sort((a, b) => b.amount - a.amount);
+    const owners = main ? [main, ...others] : [];
     const total = owners.reduce((sum, holding) => sum + holding.amount, 0);
     const state = item.target === null ? `${total}` : `${total} von ${item.target}${total >= item.target ? " ✅" : ""}`;
-    lines.push("", `**${item.name}** · ${state}`, owners.length ? owners.map((holding) => `${mention(holding.userId)} ${holding.amount}`).join(" · ") : "-# noch niemand");
+    lines.push("", `**${item.name}** · ${state}`, main ? `📦 ${mention(main.userId)} **${main.amount}**` : "-# noch niemand");
+    if (others.length) lines.push(`-# außerdem bei ${others.map((holding) => `${mention(holding.userId)} ${holding.amount}`).join(" · ")}`);
   }
   container.addTextDisplayComponents(new TextDisplayBuilder().setContent(truncate(lines.join("\n"), TEXT_BUDGET)));
   if (items.length) {
@@ -88,14 +91,19 @@ export function bestandPanel(items: Item[], holdings: Holding[]): Message {
   return message(container);
 }
 
-/** Formular für die eigene Menge eines Items. */
-export function amountModal(item: Item, current: number): ModalBuilder {
+/** Formular für die Menge eines Items: wer sie lagert und wie viel. */
+export function amountModal(item: Item, userId: string, current: number): ModalBuilder {
   return new ModalBuilder()
     .setCustomId(`${IDS.amountModal}${item.id}`)
     .setTitle(`Bestand: ${item.name.slice(0, MODAL_TITLE_NAME)}`)
-    .addLabelComponents(new LabelBuilder().setLabel("Wie viele hast du?").setDescription("Nur deine eigene Menge. 0 trägt dich aus.").setTextInputComponent(
-      new TextInputBuilder().setCustomId(IDS.amountText).setStyle(TextInputStyle.Short).setMaxLength(5).setValue(String(current))
-    ));
+    .addLabelComponents(
+      new LabelBuilder().setLabel("Wer lagert es?").setDescription("Du selbst. Für andere trägt die Leitung ein.").setUserSelectMenuComponent(
+        new UserSelectMenuBuilder().setCustomId(IDS.amountUser).setDefaultUsers(userId).setMinValues(1).setMaxValues(1)
+      ),
+      new LabelBuilder().setLabel("Wie viele?").setDescription("Setzt die Menge dieser Person neu. 0 trägt sie aus.").setTextInputComponent(
+        new TextInputBuilder().setCustomId(IDS.amountText).setStyle(TextInputStyle.Short).setMaxLength(5).setValue(String(current))
+      )
+    );
 }
 
 function listModal(customId: string, title: string, label: string, description: string, current: string): ModalBuilder {

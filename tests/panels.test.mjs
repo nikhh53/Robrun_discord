@@ -18,7 +18,7 @@ test("Settlement-Panel ohne Settlements hat kein Auswahlmenü", () => {
   assert.doesNotMatch(text(settlementPanel([], [])), /cl:settle"/);
 });
 
-test("Bestands-Panel summiert, vergleicht mit dem Soll und sortiert nach Menge", () => {
+test("Bestands-Panel summiert, vergleicht mit dem Soll und nennt den Hauptlagerort zuerst", () => {
   const panel = bestandPanel(
     [{ id: 1, name: "Decoder", target: 10 }, { id: 2, name: "Seil", target: null }],
     [{ itemId: 1, userId: ID_A, amount: 4 }, { itemId: 1, userId: ID_B, amount: 6 }]
@@ -26,7 +26,8 @@ test("Bestands-Panel summiert, vergleicht mit dem Soll und sortiert nach Menge",
   const json = text(panel);
   assert.match(json, /Decoder\*\* · 10 von 10 ✅/);
   assert.match(json, /Seil\*\* · 0/);
-  assert.ok(json.indexOf(`<@${ID_B}> 6`) < json.indexOf(`<@${ID_A}> 4`));
+  assert.match(json, new RegExp(`📦 <@${ID_B}> \\*\\*6\\*\\*`));
+  assert.match(json, new RegExp(`außerdem bei <@${ID_A}> 4`));
 });
 
 test("Lange Listen passen in die Nachricht", () => {

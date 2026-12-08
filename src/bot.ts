@@ -118,7 +118,7 @@ export class ClanBot {
       await interaction.reply(ephemeral("Dieses Item gibt es nicht mehr."));
       return;
     }
-    await interaction.showModal(amountModal(item, this.store.getAmount(item.id, interaction.user.id)));
+    await interaction.showModal(amountModal(item, interaction.user.id, this.store.getAmount(item.id, interaction.user.id)));
   }
 
   private async saveAmount(interaction: ModalSubmitInteraction): Promise<void> {
@@ -132,8 +132,17 @@ export class ClanBot {
       await interaction.reply(ephemeral("Bitte eine ganze Zahl von 0 bis 99999 eintragen."));
       return;
     }
-    this.store.setAmount(item.id, interaction.user.id, amount);
-    await interaction.reply(ephemeral(amount ? `Eingetragen: ${amount} × ${item.name}.` : `Du bist bei ${item.name} ausgetragen.`));
+    const holder = interaction.fields.getSelectedUsers(IDS.amountUser, true).first();
+    if (!holder || holder.bot) {
+      await interaction.reply(ephemeral("Bitte eine Person aus dem Clan wählen."));
+      return;
+    }
+    if (holder.id !== interaction.user.id && !this.isAdmin(interaction)) {
+      await interaction.reply(ephemeral("Für andere darf nur die Leitung eintragen."));
+      return;
+    }
+    this.store.setAmount(item.id, holder.id, amount);
+    await interaction.reply(ephemeral(amount ? `Eingetragen: ${amount} × ${item.name} bei <@${holder.id}>.` : `<@${holder.id}> ist bei ${item.name} ausgetragen.`));
     await this.refreshPanel("bestand");
   }
 
