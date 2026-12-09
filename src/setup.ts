@@ -1,7 +1,14 @@
-// Einmal-Skript: legt Rollen, Kategorien, Kanäle und Rechte an, die es noch nicht gibt. Vorhandenes bleibt unangetastet.
+// Einmal-Skript: legt Rollen, Kategorien, Kanäle und Rechte an, die es noch nicht gibt, und füllt #willkommen, #regeln und die Panels.
+// Vorhandenes bleibt unangetastet.
 // Start: docker compose ... run --rm bot node dist/setup.js [--dry]
-import { ChannelType, Client, GatewayIntentBits, GuildDefaultMessageNotifications, GuildVerificationLevel, type Guild, type Role } from "discord.js";
+import { mkdirSync } from "node:fs";
+import { dirname } from "node:path";
+import { ChannelType, Client, GatewayIntentBits, GuildDefaultMessageNotifications, GuildVerificationLevel, type Guild, type Role, type TextChannel } from "discord.js";
 import { loadConfig } from "./config.js";
+import { renderPanel } from "./render.js";
+import { DEFAULT_SETTLEMENTS } from "./lists.js";
+import { Store, type PanelKind } from "./store.js";
+import { rulesMessage, welcomeMessage } from "./texts.js";
 import { CATEGORIES, channelOverwrites, categoryOverwrites, ROLES, type Overwrite, type RoleKey } from "./structure.js";
 
 const dry = process.argv.includes("--dry");
@@ -38,6 +45,8 @@ function resolve(overwrites: Overwrite[]) {
   });
 }
 
+const textChannels = new Map<string, TextChannel>();
+
 const find = (name: string, type: ChannelType, parentId: string | null) =>
   channels.find((channel) => channel !== null && channel.type === type && channel.name.toLowerCase() === name.toLowerCase().replace(/ /g, "-") && channel.parentId === parentId)
   ?? channels.find((channel) => channel !== null && channel.type === type && channel.name.toLowerCase() === name.toLowerCase() && channel.parentId === parentId);
@@ -51,12 +60,17 @@ for (const category of CATEGORIES) {
   }
   for (const channel of category.channels) {
     const type = channel.kind === "text" ? ChannelType.GuildText : ChannelType.GuildVoice;
-    if (find(channel.name, type, parent?.id ?? null)) {
+    const existing = find(channel.name, type, parent?.id ?? null);
+    if (existing) {
       say("vorhanden", `Kanal ${channel.name}`);
+      if (existing.type === ChannelType.GuildText) textChannels.set(channel.name, existing);
       continue;
     }
     say("neu", `Kanal ${channel.name}`);
-    if (!dry && parent) await guild.channels.create({ name: channel.name, type, parent: parent.id, permissionOverwrites: resolve(channelOverwrites(category, channel)), reason: "Clan-Struktur" });
+    if (!dry && parent) {
+      const created = await guild.channels.create({ name: channel.name, type, parent: parent.id, permissionOverwrites: resolve(channelOverwrites(category, channel)), reason: "Clan-Struktur" });
+      if (created.type === ChannelType.GuildText) textChannels.set(channel.name, created);
+    }
   }
 }
 
@@ -67,6 +81,29 @@ async function tuneServer(target: Guild) {
   await target.setDefaultMessageNotifications(GuildDefaultMessageNotifications.OnlyMentions, "Clan-Struktur");
 }
 await tuneServer(guild);
+
+mkdirSync(dirname(config.databasePath), { recursive: true });
+const store = new Store(config.databasePath);
+
+/** Postet eine Nachricht in einen Kanal, aber nur einmal: die ID steht in der Datenbank. Panels werden dem Bot für spätere Aktualisierungen bekannt gemacht. */
+async function fill(channelName: string, key: "welcome_message_id" | "rules_message_id" | `${PanelKind}_message_id`, build: () => Parameters<TextChannel["send"]>[0], panel?: PanelKind) {
+  if (store.getSetting(key)) return say("vorhanden", `Inhalt in #${channelName}`);
+  say("füllen", `#${channelName}`);
+  const channel = textChannels.get(channelName);
+  if (dry || !channel) return;
+  const posted = await channel.send(build());
+  store.setSetting(key, posted.id);
+  if (panel) store.setSetting(`${panel}_channel_id`, channel.id);
+}
+
+if (!dry && store.settlements().length === 0) {
+  say("setze", "Distrikte der Karte als Settlements");
+  store.syncSettlements(DEFAULT_SETTLEMENTS);
+}
+await fill("willkommen", "welcome_message_id", welcomeMessage);
+await fill("regeln", "rules_message_id", rulesMessage);
+for (const kind of ["settlements", "bestand", "info"] as const) await fill(kind, `${kind}_message_id`, () => renderPanel(kind, store), kind);
+store.close();
 
 const leitung = roles.get("leitung");
 const mitglied = roles.get("mitglied");
