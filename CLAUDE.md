@@ -12,8 +12,8 @@ Es läuft aber auf Niks NQ-Server, deshalb gelten dieselben Arbeitsregeln wie in
 Eigene Regeln:
 
 - Oberfläche in Discord über Components v2 (Buttons, Menüs, Modals), Texte auf Deutsch.
-- Der Bot liest keine Nachrichteninhalte und braucht keine privilegierten Intents. Pings nie an `@everyone`, Mentions in Bot-Nachrichten ohne Benachrichtigung (`allowedMentions: { parse: [] }`).
+- Der Bot liest keine Nachrichteninhalte. Einziger privilegierter Intent ist „Server Members“, nur für Beitritte (Gast-Rolle und Frage an die Leitung). Der Message-Content-Intent bleibt aus. Pings nie an `@everyone`, Mentions in Bot-Nachrichten ohne Benachrichtigung (`allowedMentions: { parse: [] }`).
 - Rechte prüft immer der Server aus den Discord-Rollen (`ADMIN_ROLE_ID`, `MEMBER_ROLE_ID`). Jeder ändert nur seine eigenen Mengen und sein eigenes Settlement, für andere trägt nur die Leitung Mengen ein, Listen verwaltet nur die Leitung.
-- Der Bot vergibt keine Discord-Rollen. Alles wird von Hand eingetragen, nichts wird aus dem Spiel ausgelesen.
+- Der Bot vergibt nur die Rollen Gast (beim Beitritt) und Mitglied (wenn die Leitung auf der Karte „Ja“ drückt), nie Leitung oder andere Team-Rechte. Alles andere wird von Hand eingetragen, nichts wird aus dem Spiel ausgelesen.
 - Discord-IDs nur mit Löschfrist: Wer den Server verlässt, wird vergessen (`forgetLeavers` in `src/bot.ts`).
 - Rollen- und Kanal-IDs kommen aus der Konfiguration, nie fest in den Code.

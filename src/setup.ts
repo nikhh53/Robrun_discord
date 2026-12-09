@@ -25,7 +25,7 @@ const say = (verb: string, what: string) => console.info(`${dry ? "[Probelauf] "
 async function ensureRole(key: RoleKey): Promise<Role | null> {
   const spec = ROLES.find((role) => role.key === key);
   if (!spec) throw new Error(`Rolle ${key} fehlt in der Struktur`);
-  const configured = key === "leitung" ? config.adminRoleId : key === "mitglied" ? config.memberRoleId : null;
+  const configured = key === "leitung" ? config.adminRoleId : key === "mitglied" ? config.memberRoleId : key === "gast" ? config.guestRoleId : null;
   const existing = (configured ? guild.roles.cache.get(configured) : undefined) ?? guild.roles.cache.find((role) => role.name.toLowerCase() === spec.name.toLowerCase());
   if (existing) {
     say("vorhanden", `Rolle ${existing.name}`);
@@ -146,6 +146,11 @@ if (!dry && store.settlements().length === 0) {
   say("setze", "Distrikte der Karte als Settlements");
   store.syncSettlements(DEFAULT_SETTLEMENTS);
 }
+const leitungChannel = textChannels.get("leitung");
+if (!dry && leitungChannel) {
+  say("setze", "Beitrittsfragen in #leitung");
+  store.setSetting("join_channel_id", leitungChannel.id);
+}
 const channelIds = new Map([...textChannels].map(([name, channel]) => [name, channel.id]));
 await fill("willkommen", "welcome_message_id", () => welcomeMessage(channelIds));
 await fill("regeln", "rules_message_id", rulesMessage);
@@ -157,4 +162,5 @@ const mitglied = roles.get("mitglied");
 console.info("\nFür die .env.production:");
 console.info(`ADMIN_ROLE_ID=${leitung?.id ?? "(wird beim echten Lauf angelegt)"}`);
 console.info(`MEMBER_ROLE_ID=${mitglied?.id ?? "(wird beim echten Lauf angelegt)"}`);
+console.info(`GUEST_ROLE_ID=${roles.get("gast")?.id ?? "(wird beim echten Lauf angelegt)"}`);
 await client.destroy();

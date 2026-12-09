@@ -32,7 +32,7 @@ export interface PlanEntry extends PlanInput {
 }
 
 export type PanelKind = "settlements" | "bestand" | "info";
-export type SettingKey = `${PanelKind}_channel_id` | `${PanelKind}_message_id` | "info_notes" | "welcome_message_id" | "rules_message_id";
+export type SettingKey = `${PanelKind}_channel_id` | `${PanelKind}_message_id` | "info_notes" | "welcome_message_id" | "rules_message_id" | "join_channel_id";
 
 const SCHEMA = `
   CREATE TABLE IF NOT EXISTS settlements (
