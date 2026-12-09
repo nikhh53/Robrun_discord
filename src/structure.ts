@@ -15,6 +15,10 @@ export interface ChannelSpec {
   kind: "text" | "voice";
   /** Nur die Leitung schreibt. */
   readOnly?: boolean;
+  /** Nur der Bot schreibt, auch die Leitung nicht: Kanäle mit Panels. */
+  botOnly?: boolean;
+  /** Kanalthema in einer Zeile, sagt wofür der Kanal da ist. */
+  topic?: string;
   /** Weitere Rollen, die diesen Kanal sehen, obwohl die Kategorie sie ausschließt. */
   alsoVisibleTo?: RoleKey[];
 }
@@ -45,24 +49,24 @@ export const CATEGORIES: CategorySpec[] = [
     name: "START",
     viewers: ["gast", "mitglied", "leitung"],
     channels: [
-      { name: "willkommen", kind: "text", readOnly: true },
-      { name: "regeln", kind: "text", readOnly: true },
-      { name: "ankuendigungen", kind: "text", readOnly: true }
+      { name: "willkommen", kind: "text", botOnly: true, topic: "Begrüßung und Überblick über alle Kanäle" },
+      { name: "regeln", kind: "text", botOnly: true, topic: "Die Clan-Regeln, bitte einmal lesen" },
+      { name: "ankuendigungen", kind: "text", readOnly: true, topic: "Wichtiges von der Leitung, Ping nur an Clan-Updates" }
     ]
   },
   {
     name: "CLAN",
     viewers: ["mitglied", "leitung"],
     channels: [
-      { name: "info", kind: "text", readOnly: true },
-      { name: "settlements", kind: "text", readOnly: true },
-      { name: "bestand", kind: "text", readOnly: true },
-      { name: "allgemein", kind: "text", alsoVisibleTo: ["gast"] },
-      { name: "run-planung", kind: "text" },
-      { name: "beute-und-ziele", kind: "text" },
-      { name: "tipps-und-routen", kind: "text" },
-      { name: "screenshots-clips", kind: "text" },
-      { name: "offtopic", kind: "text" }
+      { name: "info", kind: "text", botOnly: true, topic: "Wer lagert was, Plan der nächsten 7 Tage, Hinweise der Leitung" },
+      { name: "settlements", kind: "text", botOnly: true, topic: "Trag hier deinen Distrikt und deine Platznummer ein" },
+      { name: "bestand", kind: "text", botOnly: true, topic: "Trag hier ein, was du lagerst, z. B. Decoder" },
+      { name: "allgemein", kind: "text", alsoVisibleTo: ["gast"], topic: "Chat für alle, auch für Gäste" },
+      { name: "run-planung", kind: "text", topic: "Absprachen zu Runs: wer kommt, wann, was mitbringen" },
+      { name: "beute-und-ziele", kind: "text", topic: "Beute, Handel und Wochenziele" },
+      { name: "tipps-und-routen", kind: "text", topic: "Routen, Ernte und Taktiken, ein Thema pro Beitrag" },
+      { name: "screenshots-clips", kind: "text", topic: "Bilder und Clips aus dem Spiel" },
+      { name: "offtopic", kind: "text", topic: "Alles, was nicht zum Spiel gehört" }
     ]
   },
   {
@@ -79,8 +83,8 @@ export const CATEGORIES: CategorySpec[] = [
     name: "LEITUNG",
     viewers: ["leitung"],
     channels: [
-      { name: "leitung", kind: "text" },
-      { name: "mod-log", kind: "text" }
+      { name: "leitung", kind: "text", topic: "Interne Absprachen der Leitung" },
+      { name: "mod-log", kind: "text", topic: "Protokolle und Vorfälle" }
     ]
   }
 ];
@@ -105,7 +109,8 @@ export function channelOverwrites(category: CategorySpec, channel: ChannelSpec):
     return created;
   };
   for (const who of channel.alsoVisibleTo ?? []) entry(who).allow.push("ViewChannel");
-  if (channel.readOnly) {
+  if (channel.botOnly) entry("everyone").deny.push("SendMessages", "CreatePublicThreads", "CreatePrivateThreads", "SendMessagesInThreads");
+  else if (channel.readOnly) {
     entry("everyone").deny.push("SendMessages");
     entry("leitung").allow.push("SendMessages");
   }

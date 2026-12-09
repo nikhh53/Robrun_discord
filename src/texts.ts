@@ -1,5 +1,7 @@
 import { ContainerBuilder, MessageFlags, TextDisplayBuilder } from "discord.js";
 
+import { CATEGORIES } from "./structure.js";
+
 const ACCENT = 0x2f9e6b;
 
 function message(content: string) {
@@ -18,6 +20,10 @@ export const welcomeMessage = () => message([
   "- Neu hier? Du bist erstmal **Gast**. Die Leitung schaltet dich als **Mitglied** frei.",
   "- Lies bitte kurz die Regeln in #regeln.",
   "- Als Mitglied siehst du in **#info** den Plan und wer was lagert, in **#settlements** trägst du deinen Distrikt und deine Platznummer ein, in **#bestand** was du lagerst.",
+  "",
+  "**Wofür ist was da**",
+  ...CATEGORIES.flatMap((category) => category.channels.filter((channel) => channel.topic && category.name !== "LEITUNG").map((channel) => `- **#${channel.name}**: ${channel.topic}`)),
+  "- **Sprache**: Lobby zum Treffen, Run-Gruppen für laufende Runs",
   "",
   "-# Inoffizieller Clan, nicht mit dem Entwickler von Rob Run verbunden."
 ].join("\n"));

@@ -1,6 +1,6 @@
 # Server-Struktur einmalig anlegen
 
-`dist/setup.js` legt Rollen, Kategorien, Kanäle und Rechte an, die es noch nicht gibt. Vorhandenes (Rollen mit den IDs aus `.env.production` oder gleichem Namen, Kanäle gleichen Namens) bleibt unangetastet. Mehrfaches Starten ist ungefährlich.
+`dist/setup.js` legt Rollen, Kategorien, Kanäle und Rechte an, die es noch nicht gibt. Vorhandenes (Rollen mit den IDs aus `.env.production` oder gleichem Namen, Kanäle gleichen Namens) bleibt unangetastet. Mehrfaches Starten ist ungefährlich. Bei Kanälen, die es schon gibt, ergänzt ein erneuter Lauf nur ein leeres Thema, nimmt der Leitung in den Bot-Kanälen das Schreibrecht weg und gleicht die Willkommens- und Regel-Nachricht an den Text im Code an.
 
 ## Was entsteht
 
@@ -10,6 +10,8 @@
 - **SPRACHE** (Mitglied, Leitung): Lobby (auch für Gäste), Run-Gruppe 1, Run-Gruppe 2, AFK
 - **LEITUNG** (nur Leitung): #leitung, #mod-log
 - **Inhalte:** In #willkommen und #regeln steht je eine Nachricht (Texte in `src/texts.ts`), in #settlements, #bestand und #info je das Panel. Die Settlements sind mit den Distrikten der Karte vorbelegt, Items und Plan trägt die Leitung selbst ein. Gepostet wird nur, was noch nicht gepostet wurde. Der Bot kennt die Panels danach und aktualisiert sie selbst, `/clan settlements`, `/clan bestand` und `/clan info` sind nur noch zum Neuanlegen nötig.
+- **Nur der Bot schreibt** in #willkommen, #regeln, #info, #settlements und #bestand, auch die Leitung nicht, und dort sind keine Threads möglich. Ankündigungen der Leitung gehören in #ankuendigungen, Hinweise in die Hinweis-Karte von #info.
+- Jeder Textkanal hat ein Thema in einer Zeile, #willkommen listet alle Kanäle mit diesem Thema (Quelle: `src/structure.ts`).
 - Server: Verifizierung auf „mittel“, Benachrichtigungen auf „nur @Erwähnungen“.
 
 Wer den Server besitzt (du), darf immer alles.
