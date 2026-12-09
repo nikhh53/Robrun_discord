@@ -5,9 +5,8 @@ import {
 import type { Config } from "./config.js";
 import { berlinToday } from "./dates.js";
 import { parseAmount, parseItems, parsePlan, parsePlot, parseSettlements } from "./lists.js";
-import {
-  amountModal, bestandPanel, IDS, infoPanel, itemsModal, NO_SETTLEMENT, notesModal, planModal, plotModal, settlementPanel, settlementsModal
-} from "./panels.js";
+import { amountModal, IDS, itemsModal, NO_SETTLEMENT, notesModal, planModal, plotModal, settlementsModal } from "./panels.js";
+import { renderPanel } from "./render.js";
 import type { PanelKind, Store } from "./store.js";
 
 const CLEANUP_INTERVAL_MS = 6 * 60 * 60 * 1000;
@@ -239,10 +238,7 @@ export class ClanBot {
   }
 
   private panel(kind: PanelKind) {
-    if (kind === "settlements") return settlementPanel(this.store.settlements(), this.store.residences());
-    if (kind === "bestand") return bestandPanel(this.store.items(), this.store.holdings());
-    const today = berlinToday();
-    return infoPanel(this.store.items(), this.store.holdings(), this.store.planFrom(today), this.store.getSetting("info_notes") ?? "", today);
+    return renderPanel(kind, this.store);
   }
 
   /** Der Bestand steht im Bestands-Panel und als "Wer lagert was" im Info-Panel. */

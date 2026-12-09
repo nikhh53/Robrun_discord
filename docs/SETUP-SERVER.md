@@ -9,6 +9,7 @@
 - **CLAN** (Mitglied, Leitung): #info, #settlements, #bestand (nur lesen, hier stehen die Bot-Panels), #allgemein (auch für Gäste), #run-planung, #beute-und-ziele, #tipps-und-routen, #screenshots-clips, #offtopic
 - **SPRACHE** (Mitglied, Leitung): Lobby (auch für Gäste), Run-Gruppe 1, Run-Gruppe 2, AFK
 - **LEITUNG** (nur Leitung): #leitung, #mod-log
+- **Inhalte:** In #willkommen und #regeln steht je eine Nachricht (Texte in `src/texts.ts`), in #settlements, #bestand und #info je das Panel. Die Settlements sind mit den Distrikten der Karte vorbelegt, Items und Plan trägt die Leitung selbst ein. Gepostet wird nur, was noch nicht gepostet wurde. Der Bot kennt die Panels danach und aktualisiert sie selbst, `/clan settlements`, `/clan bestand` und `/clan info` sind nur noch zum Neuanlegen nötig.
 - Server: Verifizierung auf „mittel“, Benachrichtigungen auf „nur @Erwähnungen“.
 
 Wer den Server besitzt (du), darf immer alles.
@@ -31,4 +32,4 @@ Wer den Server besitzt (du), darf immer alles.
    ```
    Am Ende steht `ADMIN_ROLE_ID` (Leitung) und `MEMBER_ROLE_ID` (Mitglied). Weichen sie von der `.env.production` ab, dort eintragen und den Bot neu starten.
 5. Rechte zurücknehmen: In den Server-Einstellungen bei der Bot-Rolle nur „Kanäle ansehen“ und „Nachrichten senden“ lassen, alles andere ausschalten. Der Bot braucht den Rest im Betrieb nicht.
-6. Dich und die Offiziere von Hand in die Rolle Leitung setzen, Mitglieder in die Rolle Mitglied. Danach die Panels in den Kanälen #settlements, #bestand und #info mit `/clan settlements`, `/clan bestand` und `/clan info` anlegen.
+6. Dich und die Offiziere von Hand in die Rolle Leitung setzen, Mitglieder in die Rolle Mitglied. Die Panels stehen schon, Items über „Items verwalten“ im Bestands-Panel anlegen.
