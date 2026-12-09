@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { bestandPanel, settlementPanel } from "../dist/panels.js";
+import { bestandPanel, infoPanel, settlementPanel } from "../dist/panels.js";
 
 const text = (panel) => JSON.stringify(panel.components.map((component) => component.toJSON()));
 const ID_A = "111111111111111111";
@@ -46,3 +46,30 @@ test("Lange Listen passen in die Nachricht", () => {
 function panelContent(panel) {
   return panel.components.flatMap((component) => component.toJSON().components).filter((part) => part.type === 10).map((part) => part.content).join("");
 }
+
+test("Info-Panel: Lager nach Person, Plan der nächsten Tage, Hinweise", () => {
+  const items = [{ id: 1, name: "Decoder", target: null }, { id: 2, name: "Seil", target: null }];
+  const holdings = [{ itemId: 1, userId: ID_A, amount: 38 }, { itemId: 2, userId: ID_A, amount: 12 }, { itemId: 1, userId: ID_B, amount: 4 }];
+  const plan = [
+    { id: 1, day: "2026-12-09", time: "20:00", text: "Raid Highlands" },
+    { id: 2, day: "2026-12-10", time: "", text: "Farmen" },
+    { id: 3, day: "2026-12-30", time: "", text: "zu weit weg" }
+  ];
+  const panel = infoPanel(items, holdings, plan, "Ziel: 50 Decoder", "2026-12-09");
+  const json = text(panel);
+  assert.match(json, new RegExp(`<@${ID_A}> · Decoder \\*\\*38\\*\\* · Seil \\*\\*12\\*\\*`));
+  assert.ok(json.indexOf(`<@${ID_A}>`) < json.indexOf(`<@${ID_B}>`));
+  assert.match(json, /Mi 09\.12\.\*\* · heute/);
+  assert.match(json, /\*\*20:00\*\* Raid Highlands/);
+  assert.match(json, /morgen/);
+  assert.doesNotMatch(json, /zu weit weg/);
+  assert.match(json, /Ziel: 50 Decoder/);
+  assert.deepEqual(panel.allowedMentions, { parse: [] });
+});
+
+test("Info-Panel ohne Daten zeigt Platzhalter und keine Hinweis-Karte", () => {
+  const json = text(infoPanel([], [], [], "", "2026-12-09"));
+  assert.match(json, /Noch nichts eingetragen/);
+  assert.match(json, /Nichts geplant/);
+  assert.doesNotMatch(json, /Hinweise\\n/);
+});

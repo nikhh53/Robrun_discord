@@ -2,8 +2,9 @@ import {
   ActionRowBuilder, ButtonBuilder, ButtonStyle, ContainerBuilder, LabelBuilder, MessageFlags, ModalBuilder,
   SeparatorBuilder, StringSelectMenuBuilder, TextDisplayBuilder, TextInputBuilder, TextInputStyle, UserSelectMenuBuilder
 } from "discord.js";
-import { DEFAULT_SETTLEMENTS, TIERS } from "./lists.js";
-import type { Holding, Item, Residence, Settlement } from "./store.js";
+import { addDays, formatDay } from "./dates.js";
+import { DEFAULT_SETTLEMENTS, NOTES_MAX_LENGTH, TIERS } from "./lists.js";
+import type { Holding, Item, PlanEntry, Residence, Settlement } from "./store.js";
 
 export const IDS = {
   settle: "cl:settle",
@@ -15,6 +16,11 @@ export const IDS = {
   item: "cl:item",
   itemEdit: "cl:item:edit",
   itemModal: "cl:item:modal",
+  planEdit: "cl:plan:edit",
+  planModal: "cl:plan:modal",
+  notesEdit: "cl:notes:edit",
+  notesModal: "cl:notes:modal",
+  notesText: "cl:notes:text",
   listText: "cl:list:text",
   // Mit angehängter Item-ID, z. B. "cl:amount:3".
   amountModal: "cl:amount:",
@@ -166,4 +172,60 @@ export function settlementsModal(settlements: Settlement[]): ModalBuilder {
 
 export function itemsModal(items: Item[]): ModalBuilder {
   return listModal(IDS.itemModal, "Items verwalten", "Items", "Eins pro Zeile, optional mit Soll: Decoder | 10. Gestrichene verlieren ihre Mengen.", items.map((item) => (item.target === null ? item.name : `${item.name} | ${item.target}`)).join("\n"));
+}
+
+const PLAN_DAYS = 7;
+const INFO_BUDGET = 1400;
+
+/** Wer was lagert: pro Person eine Zeile, größte Lager zuerst. */
+function storageLines(items: Item[], holdings: Holding[]): string[] {
+  const byUser = new Map<string, Holding[]>();
+  for (const holding of holdings) byUser.set(holding.userId, [...(byUser.get(holding.userId) ?? []), holding]);
+  const order = new Map(items.map((item, index) => [item.id, index]));
+  const names = new Map(items.map((item) => [item.id, item.name]));
+  return [...byUser.entries()]
+    .map(([userId, owned]) => ({ userId, owned: owned.sort((a, b) => (order.get(a.itemId) ?? 0) - (order.get(b.itemId) ?? 0)), total: owned.reduce((sum, holding) => sum + holding.amount, 0) }))
+    .sort((a, b) => b.total - a.total)
+    .map(({ userId, owned }) => `${mention(userId)} · ${owned.map((holding) => `${names.get(holding.itemId)} **${holding.amount}**`).join(" · ")}`);
+}
+
+function planLines(plan: PlanEntry[], today: string): string[] {
+  const lines: string[] = [];
+  for (let offset = 0; offset < PLAN_DAYS; offset++) {
+    const day = addDays(today, offset);
+    const entries = plan.filter((entry) => entry.day === day);
+    if (!entries.length) continue;
+    const label = offset === 0 ? " · heute" : offset === 1 ? " · morgen" : "";
+    lines.push(`**${formatDay(day)}**${label}`, ...entries.map((entry) => `- ${entry.time ? `**${entry.time}** ` : ""}${entry.text}`));
+  }
+  return lines;
+}
+
+export function infoPanel(items: Item[], holdings: Holding[], plan: PlanEntry[], notes: string, today: string): Message {
+  const head = new ContainerBuilder().setAccentColor(ACCENT).addTextDisplayComponents(text("## 🧭 Info\nWer was lagert, was in den nächsten Tagen ansteht und was die Leitung sagen will."));
+  const storage = storageLines(items, holdings);
+  const planned = planLines(plan, today);
+  const containers = [
+    head,
+    new ContainerBuilder().setAccentColor(TIER_COLORS[1] ?? ACCENT).addTextDisplayComponents(text(truncate(["### 📦 Wer lagert was", ...(storage.length ? storage : ["-# Noch nichts eingetragen."])].join("\n"), INFO_BUDGET))),
+    new ContainerBuilder().setAccentColor(TIER_COLORS[2] ?? ACCENT).addTextDisplayComponents(text(truncate([`### 🗓️ Plan, nächste ${PLAN_DAYS} Tage`, ...(planned.length ? planned : ["-# Nichts geplant."])].join("\n"), INFO_BUDGET)))
+  ];
+  if (notes) containers.push(new ContainerBuilder().setAccentColor(TIER_COLORS[3] ?? ACCENT).addTextDisplayComponents(text(truncate(`### 📌 Hinweise\n${notes}`, INFO_BUDGET))));
+  containers.push(new ContainerBuilder().setAccentColor(ACCENT).addActionRowComponents(new ActionRowBuilder<ButtonBuilder>().addComponents(
+    new ButtonBuilder().setCustomId(IDS.planEdit).setLabel("Plan verwalten").setStyle(ButtonStyle.Secondary),
+    new ButtonBuilder().setCustomId(IDS.notesEdit).setLabel("Hinweise bearbeiten").setStyle(ButtonStyle.Secondary)
+  )));
+  return message(...containers);
+}
+
+export function planModal(plan: PlanEntry[]): ModalBuilder {
+  return listModal(IDS.planModal, "Plan verwalten", "Plan", "Eins pro Zeile: 10.12. 20:00 | Raid (Uhrzeit optional). Alte Tage entfallen.", plan.map((entry) => `${entry.day.slice(8, 10)}.${entry.day.slice(5, 7)}.${entry.time ? ` ${entry.time}` : ""} | ${entry.text}`).join("\n"));
+}
+
+export function notesModal(notes: string): ModalBuilder {
+  return new ModalBuilder().setCustomId(IDS.notesModal).setTitle("Hinweise bearbeiten").addLabelComponents(
+    new LabelBuilder().setLabel("Hinweise").setDescription("Frei, z. B. das Ziel der Woche. Leer löscht die Karte.").setTextInputComponent(
+      new TextInputBuilder().setCustomId(IDS.notesText).setStyle(TextInputStyle.Paragraph).setRequired(false).setMaxLength(NOTES_MAX_LENGTH).setValue(notes)
+    )
+  );
 }

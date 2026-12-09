@@ -1,3 +1,5 @@
+import { resolveDay } from "./dates.js";
+
 export const NAME_MAX_LENGTH = 40;
 export const LIST_MAX_ENTRIES = 25;
 
@@ -17,6 +19,17 @@ export const DEFAULT_SETTLEMENTS: SettlementInput[] = [
   ...["Rivertown", "Fallrock", "El Peso"].map((name) => ({ name, tier: 2 })),
   { name: "Highlands", tier: 3 }
 ];
+
+export interface PlanInput {
+  day: string;
+  /** "HH:MM" oder leer. */
+  time: string;
+  text: string;
+}
+
+export const PLAN_MAX_ENTRIES = 40;
+export const PLAN_TEXT_MAX_LENGTH = 120;
+export const NOTES_MAX_LENGTH = 800;
 
 export interface ItemInput {
   name: string;
@@ -68,6 +81,22 @@ export function parseItems(text: string): Parsed<ItemInput[]> {
   }
   const error = checkNames(items.map((item) => item.name));
   return error ? { ok: false, error } : { ok: true, value: items };
+}
+
+/** Ein Plan-Eintrag pro Zeile: "10.12. 20:00 | Raid Highlands" (Uhrzeit optional). */
+export function parsePlan(text: string, today: string): Parsed<PlanInput[]> {
+  const entries: PlanInput[] = [];
+  for (const line of lines(text)) {
+    const [when = "", ...rest] = line.split("|");
+    const what = rest.join("|").trim();
+    const match = /^(\d{1,2})\.(\d{1,2})\.?(?:\s+([01]?\d|2[0-3]):([0-5]\d))?$/.exec(when.trim());
+    const day = match ? resolveDay(Number(match[1]), Number(match[2]), today) : null;
+    if (!match || !day || !what) return { ok: false, error: `Die Zeile „${line.slice(0, 50)}“ passt nicht. Erlaubt ist „10.12. 20:00 | Raid“, die Uhrzeit ist optional.` };
+    if (what.length > PLAN_TEXT_MAX_LENGTH) return { ok: false, error: `Ein Eintrag darf höchstens ${PLAN_TEXT_MAX_LENGTH} Zeichen lang sein.` };
+    entries.push({ day, time: match[3] === undefined ? "" : `${match[3].padStart(2, "0")}:${match[4]}`, text: what });
+  }
+  if (entries.length > PLAN_MAX_ENTRIES) return { ok: false, error: `Es sind höchstens ${PLAN_MAX_ENTRIES} Einträge möglich.` };
+  return { ok: true, value: entries };
 }
 
 /** Eine ganze Zahl von 0 bis 99999, sonst null. */

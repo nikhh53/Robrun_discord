@@ -100,3 +100,17 @@ test("Einstellungen setzen und wieder entfernen", () => {
   assert.equal(store.getSetting("bestand_message_id"), null);
   store.close();
 });
+
+test("Plan: ab einem Tag, nach Tag und Uhrzeit, ersetzbar", () => {
+  const store = new Store(":memory:");
+  store.replacePlan([
+    { day: "2026-12-11", time: "", text: "Farmen" },
+    { day: "2026-12-10", time: "20:00", text: "Raid" },
+    { day: "2026-12-10", time: "18:00", text: "Treffen" },
+    { day: "2026-12-01", time: "", text: "alt" }
+  ]);
+  assert.deepEqual(store.planFrom("2026-12-10").map((entry) => entry.text), ["Treffen", "Raid", "Farmen"]);
+  store.replacePlan([]);
+  assert.deepEqual(store.planFrom("2026-01-01"), []);
+  store.close();
+});

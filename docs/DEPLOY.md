@@ -23,8 +23,9 @@ docker compose -f docker-compose.prod.yml --env-file .env.production logs -f bot
 
 Im Log muss `Angemeldet als …` stehen. Danach auf dem Clan-Server in den passenden Kanälen ausführen:
 
-1. `/clan settlements` und über „Settlements verwalten“ die Namen eintragen (eins pro Zeile).
+1. `/clan settlements` und über „Settlements verwalten“ die Namen eintragen mit Stufe (`Highlands | 3`, eins pro Zeile). Die Liste ist mit den Distrikten der Karte vorbelegt.
 2. `/clan bestand` und über „Items verwalten“ die Items eintragen, z. B. `Decoder | 10` (nach dem `|` das Soll, optional).
+3. `/clan info`, dann über „Plan verwalten“ den Plan (`10.12. 20:00 | Raid`) und über „Hinweise bearbeiten“ einen Freitext. Der Plan zeigt die nächsten 7 Tage, vergangene Einträge entfallen von selbst.
 
 
 ## Update

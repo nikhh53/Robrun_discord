@@ -1,5 +1,5 @@
 import { DatabaseSync } from "node:sqlite";
-import type { ItemInput, SettlementInput } from "./lists.js";
+import type { ItemInput, PlanInput, SettlementInput } from "./lists.js";
 
 export interface Settlement {
   id: number;
@@ -27,8 +27,12 @@ export interface Residence {
   plot: number | null;
 }
 
-export type PanelKind = "settlements" | "bestand";
-export type SettingKey = `${PanelKind}_channel_id` | `${PanelKind}_message_id`;
+export interface PlanEntry extends PlanInput {
+  id: number;
+}
+
+export type PanelKind = "settlements" | "bestand" | "info";
+export type SettingKey = `${PanelKind}_channel_id` | `${PanelKind}_message_id` | "info_notes";
 
 const SCHEMA = `
   CREATE TABLE IF NOT EXISTS settlements (
@@ -54,6 +58,12 @@ const SCHEMA = `
     user_id TEXT NOT NULL,
     amount INTEGER NOT NULL,
     PRIMARY KEY (item_id, user_id)
+  );
+  CREATE TABLE IF NOT EXISTS plan_entries (
+    id INTEGER PRIMARY KEY,
+    day TEXT NOT NULL,
+    time TEXT NOT NULL,
+    text TEXT NOT NULL
   );
   CREATE TABLE IF NOT EXISTS settings (
     key TEXT PRIMARY KEY,
@@ -150,6 +160,19 @@ export class Store {
   setAmount(itemId: number, userId: string, amount: number): void {
     if (amount === 0) this.db.prepare("DELETE FROM holdings WHERE item_id = ? AND user_id = ?").run(itemId, userId);
     else this.db.prepare("INSERT INTO holdings (item_id, user_id, amount) VALUES (?, ?, ?) ON CONFLICT (item_id, user_id) DO UPDATE SET amount = excluded.amount").run(itemId, userId, amount);
+  }
+
+  /** Plan-Einträge ab einem Tag (einschließlich), nach Tag und Uhrzeit. */
+  planFrom(day: string): PlanEntry[] {
+    return this.db.prepare("SELECT id, day, time, text FROM plan_entries WHERE day >= ? ORDER BY day, time, id").all(day) as unknown as PlanEntry[];
+  }
+
+  /** Ersetzt den ganzen Plan. */
+  replacePlan(entries: PlanInput[]): void {
+    this.transaction(() => {
+      this.db.exec("DELETE FROM plan_entries");
+      for (const entry of entries) this.db.prepare("INSERT INTO plan_entries (day, time, text) VALUES (?, ?, ?)").run(entry.day, entry.time, entry.text);
+    });
   }
 
   /** Alle Discord-IDs, zu denen etwas gespeichert ist. */

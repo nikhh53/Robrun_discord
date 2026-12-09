@@ -3,11 +3,15 @@ import {
   type ButtonInteraction, type ChatInputCommandInteraction, type Interaction, type ModalSubmitInteraction, type StringSelectMenuInteraction
 } from "discord.js";
 import type { Config } from "./config.js";
-import { parseAmount, parseItems, parsePlot, parseSettlements } from "./lists.js";
-import { amountModal, bestandPanel, IDS, itemsModal, NO_SETTLEMENT, plotModal, settlementPanel, settlementsModal } from "./panels.js";
+import { berlinToday } from "./dates.js";
+import { parseAmount, parseItems, parsePlan, parsePlot, parseSettlements } from "./lists.js";
+import {
+  amountModal, bestandPanel, IDS, infoPanel, itemsModal, NO_SETTLEMENT, notesModal, planModal, plotModal, settlementPanel, settlementsModal
+} from "./panels.js";
 import type { PanelKind, Store } from "./store.js";
 
 const CLEANUP_INTERVAL_MS = 6 * 60 * 60 * 1000;
+const DAY_CHECK_INTERVAL_MS = 5 * 60 * 1000;
 
 const commands = [
   new SlashCommandBuilder()
@@ -15,6 +19,7 @@ const commands = [
     .setDescription("Clan-Panels verwalten")
     .addSubcommand((sub) => sub.setName("settlements").setDescription("Das Settlement-Panel in diesem Kanal anlegen"))
     .addSubcommand((sub) => sub.setName("bestand").setDescription("Das Bestands-Panel in diesem Kanal anlegen"))
+    .addSubcommand((sub) => sub.setName("info").setDescription("Das Info-Panel (Lager, Plan, Hinweise) in diesem Kanal anlegen"))
 ];
 
 const ephemeral = (content: string) => ({ content, flags: MessageFlags.Ephemeral as const });
@@ -34,6 +39,14 @@ export class ClanBot {
       const cleanup = () => void this.forgetLeavers().catch((error: unknown) => console.error("Aufräumen fehlgeschlagen", error));
       cleanup();
       setInterval(cleanup, CLEANUP_INTERVAL_MS);
+      // Nach Mitternacht soll der Plan sofort den neuen Tag zeigen.
+      let shownDay = berlinToday();
+      setInterval(() => {
+        const today = berlinToday();
+        if (today === shownDay) return;
+        shownDay = today;
+        void this.refreshPanel("info").catch((error: unknown) => console.error("Info-Panel konnte nicht aktualisiert werden", error));
+      }, DAY_CHECK_INTERVAL_MS);
     });
     this.client.on(Events.InteractionCreate, (interaction) => void this.handle(interaction).catch(async (error: unknown) => {
       console.error("Interaktion fehlgeschlagen", error);
@@ -79,6 +92,10 @@ export class ClanBot {
     }
     if (interaction.isButton() && interaction.customId === IDS.settleEdit) return this.openSettlements(interaction);
     if (interaction.isButton() && interaction.customId === IDS.itemEdit) return this.openItems(interaction);
+    if (interaction.isButton() && interaction.customId === IDS.planEdit) return interaction.showModal(planModal(this.store.planFrom(berlinToday())));
+    if (interaction.isButton() && interaction.customId === IDS.notesEdit) return interaction.showModal(notesModal(this.store.getSetting("info_notes") ?? ""));
+    if (interaction.isModalSubmit() && interaction.customId === IDS.planModal) return this.savePlan(interaction);
+    if (interaction.isModalSubmit() && interaction.customId === IDS.notesModal) return this.saveNotes(interaction);
     if (interaction.isModalSubmit() && interaction.customId === IDS.settleModal) return this.saveSettlements(interaction);
     if (interaction.isModalSubmit() && interaction.customId === IDS.itemModal) return this.saveItems(interaction);
   }
@@ -170,7 +187,7 @@ export class ClanBot {
     }
     this.store.setAmount(item.id, holder.id, amount);
     await interaction.reply(ephemeral(amount ? `Eingetragen: ${amount} × ${item.name} bei <@${holder.id}>.` : `<@${holder.id}> ist bei ${item.name} ausgetragen.`));
-    await this.refreshPanel("bestand");
+    await this.refreshStock();
   }
 
   private async openSettlements(interaction: ButtonInteraction): Promise<void> {
@@ -200,13 +217,37 @@ export class ClanBot {
     }
     this.store.syncItems(parsed.value);
     await interaction.reply(ephemeral("Die Items sind gespeichert."));
-    await this.refreshPanel("bestand");
+    await this.refreshStock();
+  }
+
+  private async savePlan(interaction: ModalSubmitInteraction): Promise<void> {
+    const today = berlinToday();
+    const parsed = parsePlan(interaction.fields.getTextInputValue(IDS.listText), today);
+    if (!parsed.ok) {
+      await interaction.reply(ephemeral(parsed.error));
+      return;
+    }
+    this.store.replacePlan(parsed.value.filter((entry) => entry.day >= today));
+    await interaction.reply(ephemeral("Der Plan ist gespeichert."));
+    await this.refreshPanel("info");
+  }
+
+  private async saveNotes(interaction: ModalSubmitInteraction): Promise<void> {
+    this.store.setSetting("info_notes", interaction.fields.getTextInputValue(IDS.notesText).trim() || null);
+    await interaction.reply(ephemeral("Die Hinweise sind gespeichert."));
+    await this.refreshPanel("info");
   }
 
   private panel(kind: PanelKind) {
-    return kind === "settlements"
-      ? settlementPanel(this.store.settlements(), this.store.residences())
-      : bestandPanel(this.store.items(), this.store.holdings());
+    if (kind === "settlements") return settlementPanel(this.store.settlements(), this.store.residences());
+    if (kind === "bestand") return bestandPanel(this.store.items(), this.store.holdings());
+    const today = berlinToday();
+    return infoPanel(this.store.items(), this.store.holdings(), this.store.planFrom(today), this.store.getSetting("info_notes") ?? "", today);
+  }
+
+  /** Der Bestand steht im Bestands-Panel und als "Wer lagert was" im Info-Panel. */
+  private async refreshStock(): Promise<void> {
+    await Promise.all([this.refreshPanel("bestand"), this.refreshPanel("info")]);
   }
 
   private async panelChannel(kind: PanelKind) {
@@ -243,6 +284,6 @@ export class ClanBot {
         forgotten++;
       }
     }
-    if (forgotten) await Promise.all([this.refreshPanel("settlements"), this.refreshPanel("bestand")]);
+    if (forgotten) await Promise.all([this.refreshPanel("settlements"), this.refreshStock()]);
   }
 }

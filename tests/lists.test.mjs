@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { DEFAULT_SETTLEMENTS, parseAmount, parseItems, parsePlot, parseSettlements } from "../dist/lists.js";
+import { DEFAULT_SETTLEMENTS, parseAmount, parseItems, parsePlan, parsePlot, parseSettlements } from "../dist/lists.js";
 
 test("Settlements: Name und Stufe pro Zeile", () => {
   assert.deepEqual(parseSettlements("  Highlands | 3 \n\nDustbowl | T1\n"), { ok: true, value: [{ name: "Highlands", tier: 3 }, { name: "Dustbowl", tier: 1 }] });
@@ -41,4 +41,16 @@ test("Menge: nur ganze Zahlen von 0 bis 99999", () => {
   assert.equal(parseAmount(" 12 "), 12);
   assert.equal(parseAmount("0"), 0);
   for (const bad of ["", "-1", "1.5", "abc", "100000"]) assert.equal(parseAmount(bad), null);
+});
+
+test("Plan: Datum, optionale Uhrzeit und Text pro Zeile", () => {
+  assert.deepEqual(parsePlan("10.12. 20:00 | Raid Highlands\n11.12 | Farmen", "2026-12-09"), {
+    ok: true,
+    value: [{ day: "2026-12-10", time: "20:00", text: "Raid Highlands" }, { day: "2026-12-11", time: "", text: "Farmen" }]
+  });
+  assert.deepEqual(parsePlan("9.1. 8:05 | Früh", "2026-12-09").value, [{ day: "2027-01-09", time: "08:05", text: "Früh" }]);
+});
+
+test("Plan: ungültiges Datum, Uhrzeit oder leerer Text werden abgelehnt", () => {
+  for (const bad of ["31.02. | x", "10.12. 25:00 | x", "10.12. |", "morgen | x", `10.12. | ${"x".repeat(121)}`]) assert.equal(parsePlan(bad, "2026-12-09").ok, false);
 });
