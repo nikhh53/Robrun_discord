@@ -13,6 +13,7 @@
 - **Nur der Bot schreibt** in #willkommen, #regeln, #info, #settlements und #bestand, auch die Leitung nicht, und dort sind keine Threads möglich. Ankündigungen der Leitung gehören in #ankuendigungen, Hinweise in die Hinweis-Karte von #info.
 - Jeder Textkanal hat ein Thema in einer Zeile, #willkommen listet alle Kanäle mit diesem Thema (Quelle: `src/structure.ts`).
 - **Optik:** Kanäle und Kategorien mit Emoji und Trennstrich (z. B. `📜｜regeln`), Rollen in Graustufen, #willkommen und #regeln als Karten mit Banner (`assets/`, Schwarz-Weiß mit N-Logo, Quelle der Entwürfe liegt nicht im Repo), Server-Icon, wenn noch keins gesetzt ist. Bestehende Kanäle werden nur umbenannt, wenn sie noch den alten Namen tragen, Rollen nur gefärbt, wenn sie keine Farbe haben.
+- **Beitritte:** Das Skript merkt sich #leitung als Kanal für die Beitrittsfrage. Neue Leute bekommen die Rolle aus `GUEST_ROLE_ID`, die Leitung wird mit „Ja, Mitglied“ oder „Nein“ gefragt (siehe `docs/DEPLOY.md` für Intent und Rechte).
 - Server: Verifizierung auf „mittel“, Benachrichtigungen auf „nur @Erwähnungen“.
 
 Wer den Server besitzt (du), darf immer alles.
@@ -33,6 +34,6 @@ Wer den Server besitzt (du), darf immer alles.
    ```bash
    docker compose -f docker-compose.prod.yml --env-file .env.production run --rm bot node dist/setup.js
    ```
-   Am Ende steht `ADMIN_ROLE_ID` (Leitung) und `MEMBER_ROLE_ID` (Mitglied). Weichen sie von der `.env.production` ab, dort eintragen und den Bot neu starten.
-5. Rechte zurücknehmen: In den Server-Einstellungen bei der Bot-Rolle nur „Kanäle ansehen“ und „Nachrichten senden“ lassen, alles andere ausschalten. Der Bot braucht den Rest im Betrieb nicht.
+   Am Ende stehen `ADMIN_ROLE_ID` (Leitung), `MEMBER_ROLE_ID` (Mitglied) und `GUEST_ROLE_ID` (Gast). Weichen sie von der `.env.production` ab, dort eintragen und den Bot neu starten.
+5. Rechte zurücknehmen: In den Server-Einstellungen bei der Bot-Rolle nur „Kanäle ansehen“, „Nachrichten senden“ und „Rollen verwalten“ lassen (für Gast und Mitglied), alles andere ausschalten.
 6. Dich und die Offiziere von Hand in die Rolle Leitung setzen, Mitglieder in die Rolle Mitglied. Die Panels stehen schon, Items über „Items verwalten“ im Bestands-Panel anlegen.

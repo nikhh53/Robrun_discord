@@ -20,6 +20,9 @@ export const IDS = {
   planModal: "cl:plan:modal",
   notesEdit: "cl:notes:edit",
   notesModal: "cl:notes:modal",
+  // Mit angehängter Discord-ID der Person, z. B. "cl:join:yes:123".
+  joinYes: "cl:join:yes:",
+  joinNo: "cl:join:no:",
   notesText: "cl:notes:text",
   listText: "cl:list:text",
   // Mit angehängter Item-ID, z. B. "cl:amount:3".
@@ -229,4 +232,22 @@ export function notesModal(notes: string): ModalBuilder {
       new TextInputBuilder().setCustomId(IDS.notesText).setStyle(TextInputStyle.Paragraph).setRequired(false).setMaxLength(NOTES_MAX_LENGTH).setValue(notes)
     )
   );
+}
+
+/** Beitrittsfrage an die Leitung. Die ID der Person steckt in den Knöpfen, es wird nichts gespeichert. */
+export function joinCard(userId: string, createdAt: Date, leitungRoleId: string) {
+  const container = new ContainerBuilder().setAccentColor(TIER_COLORS[3] ?? ACCENT)
+    .addTextDisplayComponents(text(`<@&${leitungRoleId}>\n### 👋 Neu auf dem Server\n${mention(userId)} ist beigetreten, Konto seit <t:${Math.floor(createdAt.getTime() / 1000)}:R>. Als Mitglied freischalten?`))
+    .addActionRowComponents(new ActionRowBuilder<ButtonBuilder>().addComponents(
+      new ButtonBuilder().setCustomId(`${IDS.joinYes}${userId}`).setLabel("Ja, Mitglied").setStyle(ButtonStyle.Success),
+      new ButtonBuilder().setCustomId(`${IDS.joinNo}${userId}`).setLabel("Nein").setStyle(ButtonStyle.Danger)
+    ));
+  // Nur die Leitung wird angepingt, die Person selbst nicht.
+  return { components: [container], flags: MessageFlags.IsComponentsV2 as const, allowedMentions: { roles: [leitungRoleId] } };
+}
+
+/** Die Karte nach der Entscheidung, ohne Knöpfe. */
+export function joinResult(userId: string, approved: boolean, decidedBy: string): Message {
+  const line = approved ? `✅ ${mention(userId)} ist jetzt Mitglied.` : `❌ ${mention(userId)} bleibt Gast.`;
+  return message(new ContainerBuilder().setAccentColor(TIER_COLORS[approved ? 1 : 2] ?? ACCENT).addTextDisplayComponents(text(`${line}\n-# entschieden von ${mention(decidedBy)}`)));
 }

@@ -1,11 +1,11 @@
 import {
   ChannelType, Client, Events, GatewayIntentBits, MessageFlags, RESTJSONErrorCodes, SlashCommandBuilder,
-  type ButtonInteraction, type ChatInputCommandInteraction, type Interaction, type ModalSubmitInteraction, type StringSelectMenuInteraction
+  type ButtonInteraction, type ChatInputCommandInteraction, type GuildMember, type Interaction, type ModalSubmitInteraction, type StringSelectMenuInteraction
 } from "discord.js";
 import type { Config } from "./config.js";
 import { berlinToday } from "./dates.js";
 import { parseAmount, parseItems, parsePlan, parsePlot, parseSettlements } from "./lists.js";
-import { amountModal, IDS, itemsModal, NO_SETTLEMENT, notesModal, planModal, plotModal, settlementsModal } from "./panels.js";
+import { amountModal, IDS, itemsModal, joinCard, joinResult, NO_SETTLEMENT, notesModal, planModal, plotModal, settlementsModal } from "./panels.js";
 import { renderPanel } from "./render.js";
 import type { PanelKind, Store } from "./store.js";
 
@@ -29,7 +29,7 @@ function hasRole(interaction: Interaction, roleId: string): boolean {
 }
 
 export class ClanBot {
-  private readonly client = new Client({ intents: [GatewayIntentBits.Guilds] });
+  private readonly client = new Client({ intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers] });
 
   constructor(private readonly config: Config, private readonly store: Store) {
     this.client.once(Events.ClientReady, (client) => {
@@ -47,6 +47,7 @@ export class ClanBot {
         void this.refreshPanel("info").catch((error: unknown) => console.error("Info-Panel konnte nicht aktualisiert werden", error));
       }, DAY_CHECK_INTERVAL_MS);
     });
+    this.client.on(Events.GuildMemberAdd, (member) => void this.welcomeMember(member).catch((error: unknown) => console.error("Beitritt konnte nicht verarbeitet werden", error)));
     this.client.on(Events.InteractionCreate, (interaction) => void this.handle(interaction).catch(async (error: unknown) => {
       console.error("Interaktion fehlgeschlagen", error);
       if (interaction.isRepliable() && !interaction.replied && !interaction.deferred) {
@@ -89,6 +90,7 @@ export class ClanBot {
       await interaction.reply(ephemeral("Das darf nur die Leitung."));
       return;
     }
+    if (interaction.isButton() && (interaction.customId.startsWith(IDS.joinYes) || interaction.customId.startsWith(IDS.joinNo))) return this.decideJoin(interaction);
     if (interaction.isButton() && interaction.customId === IDS.settleEdit) return this.openSettlements(interaction);
     if (interaction.isButton() && interaction.customId === IDS.itemEdit) return this.openItems(interaction);
     if (interaction.isButton() && interaction.customId === IDS.planEdit) return interaction.showModal(planModal(this.store.planFrom(berlinToday())));
@@ -97,6 +99,40 @@ export class ClanBot {
     if (interaction.isModalSubmit() && interaction.customId === IDS.notesModal) return this.saveNotes(interaction);
     if (interaction.isModalSubmit() && interaction.customId === IDS.settleModal) return this.saveSettlements(interaction);
     if (interaction.isModalSubmit() && interaction.customId === IDS.itemModal) return this.saveItems(interaction);
+  }
+
+  /** Neue Leute bekommen die Rolle Gast, die Leitung wird gefragt, ob sie Mitglied werden. */
+  private async welcomeMember(member: GuildMember): Promise<void> {
+    if (member.user.bot || member.guild.id !== this.config.guildId) return;
+    const guestRoleId = this.config.guestRoleId;
+    if (guestRoleId && member.roles.cache.size <= 1) await member.roles.add(guestRoleId, "Beitritt").catch((error: unknown) => console.warn("Gast-Rolle konnte nicht vergeben werden", error));
+    const channelId = this.store.getSetting("join_channel_id");
+    const channel = channelId ? await this.client.channels.fetch(channelId).catch(() => null) : null;
+    if (channel?.type !== ChannelType.GuildText) return;
+    await channel.send(joinCard(member.id, member.user.createdAt, this.config.adminRoleId));
+  }
+
+  private async decideJoin(interaction: ButtonInteraction): Promise<void> {
+    const approved = interaction.customId.startsWith(IDS.joinYes);
+    const userId = interaction.customId.slice((approved ? IDS.joinYes : IDS.joinNo).length);
+    if (approved) {
+      const member = await interaction.guild?.members.fetch(userId).catch(() => null);
+      if (!member) {
+        await interaction.update(joinResult(userId, false, interaction.user.id));
+        await interaction.followUp(ephemeral("Die Person ist nicht mehr auf dem Server."));
+        return;
+      }
+      const guestRoleId = this.config.guestRoleId;
+      try {
+        await member.roles.add(this.config.memberRoleId, `Freigeschaltet von ${interaction.user.tag}`);
+        if (guestRoleId) await member.roles.remove(guestRoleId, "Mitglied");
+      } catch (error) {
+        console.warn("Rolle konnte nicht vergeben werden", error);
+        await interaction.reply(ephemeral("Die Rolle konnte nicht vergeben werden. Steht die Bot-Rolle über Mitglied und hat „Rollen verwalten“?"));
+        return;
+      }
+    }
+    await interaction.update(joinResult(userId, approved, interaction.user.id));
   }
 
   private async command(interaction: ChatInputCommandInteraction): Promise<void> {

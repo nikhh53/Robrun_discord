@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { bestandPanel, infoPanel, settlementPanel } from "../dist/panels.js";
+import { bestandPanel, infoPanel, joinCard, joinResult, settlementPanel } from "../dist/panels.js";
 
 const text = (panel) => JSON.stringify(panel.components.map((component) => component.toJSON()));
 const ID_A = "111111111111111111";
@@ -72,4 +72,24 @@ test("Info-Panel ohne Daten zeigt Platzhalter und keine Hinweis-Karte", () => {
   assert.match(json, /Noch nichts eingetragen/);
   assert.match(json, /Nichts geplant/);
   assert.doesNotMatch(json, /Hinweise\\n/);
+});
+
+test("Beitrittskarte pingt nur die Leitung und trägt die Person in den Knöpfen", () => {
+  const card = joinCard(ID_A, new Date("2026-12-09T12:00:00Z"), "333333333333333333");
+  const json = JSON.stringify(card.components.map((component) => component.toJSON()));
+  assert.match(json, /<@&333333333333333333>/);
+  assert.match(json, new RegExp(`cl:join:yes:${ID_A}`));
+  assert.match(json, new RegExp(`cl:join:no:${ID_A}`));
+  assert.match(json, /<t:1796817600:R>/);
+  assert.deepEqual(card.allowedMentions, { roles: ["333333333333333333"] });
+});
+
+test("Ergebnis der Beitrittsfrage hat keine Knöpfe und nennt, wer entschieden hat", () => {
+  for (const approved of [true, false]) {
+    const json = text(joinResult(ID_A, approved, ID_B));
+    assert.doesNotMatch(json, /"type":2/);
+    assert.match(json, new RegExp(`entschieden von <@${ID_B}>`));
+  }
+  assert.match(text(joinResult(ID_A, true, ID_B)), /jetzt Mitglied/);
+  assert.match(text(joinResult(ID_A, false, ID_B)), /bleibt Gast/);
 });

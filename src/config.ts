@@ -9,6 +9,8 @@ export interface Config {
   adminRoleId: string;
   /** Clan-Mitglieder: dürfen sich eintragen. Die Leitung darf immer. */
   memberRoleId: string;
+  /** Rolle für neue Leute, bis die Leitung sie freischaltet. Leer: keine Beitrittsfragen mit Gast-Rolle. */
+  guestRoleId: string | null;
 }
 
 function snowflake(env: NodeJS.ProcessEnv, name: string): string {
@@ -26,6 +28,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     guildId: snowflake(env, "DISCORD_GUILD_ID"),
     adminRoleId: snowflake(env, "ADMIN_ROLE_ID"),
     memberRoleId: snowflake(env, "MEMBER_ROLE_ID"),
+    guestRoleId: env.GUEST_ROLE_ID?.trim() ? snowflake(env, "GUEST_ROLE_ID") : null,
     databasePath: env.DATABASE_PATH?.trim() || "/data/clanbot.db"
   };
 }

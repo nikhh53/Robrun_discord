@@ -5,9 +5,9 @@ Jeder `docker compose`-Befehl braucht `--env-file .env.production`, sonst bricht
 
 ## Einmalig im Discord Developer Portal
 
-1. Neue Application anlegen, unter „Bot“ den Token erzeugen. Keine privilegierten Intents einschalten.
-2. Bot einladen über OAuth2 → URL Generator mit den Scopes `bot` und `applications.commands`. Rechte: Kanäle ansehen und Nachrichten senden. Mehr braucht der Bot nicht, auch das Ändern und Löschen der eigenen Panel-Nachricht geht damit.
-3. Auf dem Clan-Server Entwicklermodus einschalten und diese IDs kopieren: Server, Rolle der Leitung (`ADMIN_ROLE_ID`), Rolle der Mitglieder (`MEMBER_ROLE_ID`).
+1. Neue Application anlegen, unter „Bot“ den Token erzeugen. Unter „Privileged Gateway Intents“ nur **Server Members Intent** einschalten (für Beitritte), Presence und Message Content bleiben aus. Ohne diesen Schalter startet der Bot nicht.
+2. Bot einladen über OAuth2 → URL Generator mit den Scopes `bot` und `applications.commands`. Rechte dauerhaft: Kanäle ansehen, Nachrichten senden und Rollen verwalten (Rollen vergibt er nur Gast und Mitglied). Link-Rechtewert: `268438528`. Die Bot-Rolle muss in der Rollenliste über Gast und Mitglied stehen.
+3. Auf dem Clan-Server Entwicklermodus einschalten und diese IDs kopieren: Server, Rolle der Leitung (`ADMIN_ROLE_ID`), Rolle der Mitglieder (`MEMBER_ROLE_ID`), Rolle der Gäste (`GUEST_ROLE_ID`, optional).
 
 ## Erstes Mal
 
@@ -16,7 +16,7 @@ cd ~
 git clone https://github.com/nikhh53/Robrun_discord.git
 cd Robrun_discord
 cp .env.production.example .env.production
-nano .env.production   # Token, Application ID, Server-ID und beide Rollen-IDs eintragen
+nano .env.production   # Token, Application ID, Server-ID und die Rollen-IDs eintragen
 docker compose -f docker-compose.prod.yml --env-file .env.production up -d --build
 docker compose -f docker-compose.prod.yml --env-file .env.production logs -f bot
 ```
