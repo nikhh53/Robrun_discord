@@ -12,6 +12,7 @@
 - **Inhalte:** In #willkommen und #regeln steht je eine Nachricht (Texte in `src/texts.ts`), in #settlements, #bestand und #info je das Panel. Die Settlements sind mit den Distrikten der Karte vorbelegt, Items und Plan trägt die Leitung selbst ein. Gepostet wird nur, was noch nicht gepostet wurde. Der Bot kennt die Panels danach und aktualisiert sie selbst, `/clan settlements`, `/clan bestand` und `/clan info` sind nur noch zum Neuanlegen nötig.
 - **Nur der Bot schreibt** in #willkommen, #regeln, #info, #settlements und #bestand, auch die Leitung nicht, und dort sind keine Threads möglich. Ankündigungen der Leitung gehören in #ankuendigungen, Hinweise in die Hinweis-Karte von #info.
 - Jeder Textkanal hat ein Thema in einer Zeile, #willkommen listet alle Kanäle mit diesem Thema (Quelle: `src/structure.ts`).
+- **Optik:** Kanäle und Kategorien mit Emoji und Trennstrich (z. B. `📜｜regeln`), Rollen in Graustufen, #willkommen und #regeln als Karten mit Banner (`assets/`, Schwarz-Weiß mit N-Logo, Quelle der Entwürfe liegt nicht im Repo), Server-Icon, wenn noch keins gesetzt ist. Bestehende Kanäle werden nur umbenannt, wenn sie noch den alten Namen tragen, Rollen nur gefärbt, wenn sie keine Farbe haben.
 - Server: Verifizierung auf „mittel“, Benachrichtigungen auf „nur @Erwähnungen“.
 
 Wer den Server besitzt (du), darf immer alles.

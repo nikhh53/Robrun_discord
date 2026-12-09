@@ -12,6 +12,7 @@ ENV NODE_ENV=production
 COPY package*.json ./
 RUN npm ci --omit=dev && npm cache clean --force
 COPY --from=build /app/dist ./dist
+COPY assets ./assets
 # Die SQLite-Datei liegt im Volume /data, das dem Benutzer node gehören muss.
 RUN mkdir /data && chown node:node /data
 USER node

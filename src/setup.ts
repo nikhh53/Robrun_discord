@@ -9,7 +9,7 @@ import { renderPanel } from "./render.js";
 import { DEFAULT_SETTLEMENTS } from "./lists.js";
 import { Store, type PanelKind } from "./store.js";
 import { rulesMessage, welcomeMessage } from "./texts.js";
-import { CATEGORIES, channelOverwrites, categoryOverwrites, ROLES, type ChannelSpec, type Overwrite, type RoleKey } from "./structure.js";
+import { CATEGORIES, categoryOverwrites, categoryTitle, channelOverwrites, channelTitle, legacyNames, ROLES, type ChannelSpec, type Overwrite, type RoleKey } from "./structure.js";
 
 const dry = process.argv.includes("--dry");
 const config = loadConfig();
@@ -29,10 +29,15 @@ async function ensureRole(key: RoleKey): Promise<Role | null> {
   const existing = (configured ? guild.roles.cache.get(configured) : undefined) ?? guild.roles.cache.find((role) => role.name.toLowerCase() === spec.name.toLowerCase());
   if (existing) {
     say("vorhanden", `Rolle ${existing.name}`);
+    // Nur eine Rolle ohne eigene Farbe bekommt den Clan-Look, eine von Hand gefärbte bleibt.
+    if (existing.color === 0 && existing.id !== guild.roles.everyone.id) {
+      say("färben", `Rolle ${existing.name}`);
+      if (!dry) await existing.edit({ color: spec.color, hoist: spec.hoist, reason: "Clan-Struktur" });
+    }
     return existing;
   }
   say("neu", `Rolle ${spec.name}`);
-  return dry ? null : guild.roles.create({ name: spec.name, permissions: spec.permissions, mentionable: spec.mentionable, reason: "Clan-Struktur" });
+  return dry ? null : guild.roles.create({ name: spec.name, permissions: spec.permissions, mentionable: spec.mentionable, color: spec.color, hoist: spec.hoist, reason: "Clan-Struktur" });
 }
 
 const roles = new Map<RoleKey, Role | null>();
@@ -64,22 +69,32 @@ async function tidy(existing: TextChannel, spec: ChannelSpec) {
   }
 }
 
-const find = (name: string, type: ChannelType, parentId: string | null) =>
-  channels.find((channel) => channel !== null && channel.type === type && channel.name.toLowerCase() === name.toLowerCase().replace(/ /g, "-") && channel.parentId === parentId)
-  ?? channels.find((channel) => channel !== null && channel.type === type && channel.name.toLowerCase() === name.toLowerCase() && channel.parentId === parentId);
+const find = (names: string[], type: ChannelType, parentId: string | null) =>
+  channels.find((channel) => channel !== null && channel.type === type && channel.parentId === parentId && names.includes(channel.name.toLowerCase()));
 
 for (const category of CATEGORIES) {
-  let parent = find(category.name, ChannelType.GuildCategory, null);
-  if (parent) say("vorhanden", `Kategorie ${category.name}`);
-  else {
+  const categoryName = categoryTitle(category);
+  let parent = find([categoryName.toLowerCase(), category.name.toLowerCase()], ChannelType.GuildCategory, null);
+  if (parent) {
+    say("vorhanden", `Kategorie ${category.name}`);
+    if (parent.name !== categoryName) {
+      say("umbenennen", `${parent.name} -> ${categoryName}`);
+      if (!dry) await parent.setName(categoryName, "Clan-Struktur");
+    }
+  } else {
     say("neu", `Kategorie ${category.name}`);
-    if (!dry) parent = await guild.channels.create({ name: category.name, type: ChannelType.GuildCategory, permissionOverwrites: resolve(categoryOverwrites(category)), reason: "Clan-Struktur" });
+    if (!dry) parent = await guild.channels.create({ name: categoryName, type: ChannelType.GuildCategory, permissionOverwrites: resolve(categoryOverwrites(category)), reason: "Clan-Struktur" });
   }
   for (const channel of category.channels) {
     const type = channel.kind === "text" ? ChannelType.GuildText : ChannelType.GuildVoice;
-    const existing = find(channel.name, type, parent?.id ?? null);
+    const title = channelTitle(channel);
+    const existing = find([title.toLowerCase(), ...legacyNames(channel)], type, parent?.id ?? null);
     if (existing) {
       say("vorhanden", `Kanal ${channel.name}`);
+      if (existing.name.toLowerCase() !== title.toLowerCase()) {
+        say("umbenennen", `${existing.name} -> ${title}`);
+        if (!dry) await existing.setName(title, "Clan-Struktur");
+      }
       if (existing.type === ChannelType.GuildText) {
         textChannels.set(channel.name, existing);
         await tidy(existing, channel);
@@ -88,7 +103,7 @@ for (const category of CATEGORIES) {
     }
     say("neu", `Kanal ${channel.name}`);
     if (!dry && parent) {
-      const created = await guild.channels.create({ name: channel.name, type, parent: parent.id, ...(channel.topic ? { topic: channel.topic } : {}), permissionOverwrites: resolve(channelOverwrites(category, channel)), reason: "Clan-Struktur" });
+      const created = await guild.channels.create({ name: title, type, parent: parent.id, ...(channel.topic ? { topic: channel.topic } : {}), permissionOverwrites: resolve(channelOverwrites(category, channel)), reason: "Clan-Struktur" });
       if (created.type === ChannelType.GuildText) textChannels.set(channel.name, created);
     }
   }
@@ -99,6 +114,10 @@ async function tuneServer(target: Guild) {
   if (dry) return;
   await target.setVerificationLevel(GuildVerificationLevel.Medium, "Clan-Struktur");
   await target.setDefaultMessageNotifications(GuildDefaultMessageNotifications.OnlyMentions, "Clan-Struktur");
+  if (!target.icon) {
+    say("setze", "Server-Icon");
+    await target.setIcon(new URL("../assets/icon.png", import.meta.url).pathname, "Clan-Struktur");
+  }
 }
 await tuneServer(guild);
 
@@ -113,8 +132,9 @@ async function fill(channelName: string, key: "welcome_message_id" | "rules_mess
   if (known && panel) return say("vorhanden", `Panel in #${channelName}`);
   if (known) {
     say("angleichen", `#${channelName}`);
-    if (!dry && channel && await channel.messages.edit(known, build() as MessageEditOptions).then(() => true, () => false)) return;
+    if (!dry && channel && await channel.messages.edit(known, { ...(build() as MessageEditOptions), attachments: [] }).then(() => true, () => false)) return;
     if (dry || !channel) return;
+    await channel.messages.delete(known).catch(() => undefined);
   } else say("füllen", `#${channelName}`);
   if (dry || !channel) return;
   const posted = await channel.send(build());
@@ -126,7 +146,8 @@ if (!dry && store.settlements().length === 0) {
   say("setze", "Distrikte der Karte als Settlements");
   store.syncSettlements(DEFAULT_SETTLEMENTS);
 }
-await fill("willkommen", "welcome_message_id", welcomeMessage);
+const channelIds = new Map([...textChannels].map(([name, channel]) => [name, channel.id]));
+await fill("willkommen", "welcome_message_id", () => welcomeMessage(channelIds));
 await fill("regeln", "rules_message_id", rulesMessage);
 for (const kind of ["settlements", "bestand", "info"] as const) await fill(kind, `${kind}_message_id`, () => renderPanel(kind, store), kind);
 store.close();
