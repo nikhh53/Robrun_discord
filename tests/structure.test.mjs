@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CATEGORIES, channelOverwrites, ROLES } from "../dist/structure.js";
+import { CATEGORIES, categoryOverwrites, channelOverwrites, ROLES } from "../dist/structure.js";
 
 const category = (name) => CATEGORIES.find((entry) => entry.name === name);
 const channel = (categoryName, name) => category(categoryName).channels.find((entry) => entry.name === name);
@@ -31,16 +31,16 @@ test("Die Leitungs-Kategorie sieht nur die Leitung", () => {
 });
 
 test("Schreibgeschützte Kanäle: alle lesen, nur die Leitung und der Bot schreiben", () => {
-  const list = channelOverwrites(category("CLAN"), channel("CLAN", "info"));
+  const list = channelOverwrites(category("START"), channel("START", "ankuendigungen"));
   assert.ok(overwrite(list, "everyone").deny.includes("SendMessages"));
   assert.ok(overwrite(list, "leitung").allow.includes("SendMessages"));
   assert.ok(overwrite(list, "bot").allow.includes("SendMessages"));
   assert.equal(overwrite(channelOverwrites(category("CLAN"), channel("CLAN", "allgemein")), "everyone").deny.includes("SendMessages"), false);
 });
 
-test("Kategorie-Rechte werden beim Erzeugen nicht verändert", () => {
+test("Die Rechte der Kategorie werden durch einen Kanal nicht verändert", () => {
   channelOverwrites(category("START"), channel("START", "regeln"));
-  assert.deepEqual(overwrite(channelOverwrites(category("START"), channel("START", "regeln")), "everyone").deny, ["ViewChannel", "SendMessages"]);
+  assert.deepEqual(overwrite(categoryOverwrites(category("START")), "everyone").deny, ["ViewChannel"]);
 });
 
 test("Pro Rolle gibt es genau einen Eintrag", () => {
@@ -48,6 +48,25 @@ test("Pro Rolle gibt es genau einen Eintrag", () => {
     for (const entry of spec.channels) {
       const who = channelOverwrites(spec, entry).map((item) => item.who);
       assert.equal(new Set(who).size, who.length);
+    }
+  }
+});
+
+test("Embed-Kanäle: nur der Bot schreibt, auch die Leitung nicht, keine Threads", () => {
+  const botOnly = CATEGORIES.flatMap((spec) => spec.channels.filter((entry) => entry.botOnly).map((entry) => ({ spec, entry })));
+  assert.deepEqual(botOnly.map(({ entry }) => entry.name).sort(), ["bestand", "info", "regeln", "settlements", "willkommen"]);
+  for (const { spec, entry } of botOnly) {
+    const list = channelOverwrites(spec, entry);
+    for (const permission of ["SendMessages", "CreatePublicThreads", "CreatePrivateThreads", "SendMessagesInThreads"]) assert.ok(overwrite(list, "everyone").deny.includes(permission));
+    assert.equal(overwrite(list, "leitung").allow.includes("SendMessages"), false);
+    assert.ok(overwrite(list, "bot").allow.includes("SendMessages"));
+  }
+});
+
+test("Jeder Textkanal hat ein Thema in einer Zeile", () => {
+  for (const spec of CATEGORIES) {
+    for (const entry of spec.channels.filter((item) => item.kind === "text")) {
+      assert.ok(entry.topic && entry.topic.length <= 120 && !entry.topic.includes("\n"), entry.name);
     }
   }
 });

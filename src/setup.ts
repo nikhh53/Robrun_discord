@@ -3,13 +3,13 @@
 // Start: docker compose ... run --rm bot node dist/setup.js [--dry]
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
-import { ChannelType, Client, GatewayIntentBits, GuildDefaultMessageNotifications, GuildVerificationLevel, type Guild, type Role, type TextChannel } from "discord.js";
+import { ChannelType, Client, GatewayIntentBits, GuildDefaultMessageNotifications, GuildVerificationLevel, type Guild, type MessageEditOptions, type Role, type TextChannel } from "discord.js";
 import { loadConfig } from "./config.js";
 import { renderPanel } from "./render.js";
 import { DEFAULT_SETTLEMENTS } from "./lists.js";
 import { Store, type PanelKind } from "./store.js";
 import { rulesMessage, welcomeMessage } from "./texts.js";
-import { CATEGORIES, channelOverwrites, categoryOverwrites, ROLES, type Overwrite, type RoleKey } from "./structure.js";
+import { CATEGORIES, channelOverwrites, categoryOverwrites, ROLES, type ChannelSpec, type Overwrite, type RoleKey } from "./structure.js";
 
 const dry = process.argv.includes("--dry");
 const config = loadConfig();
@@ -47,6 +47,23 @@ function resolve(overwrites: Overwrite[]) {
 
 const textChannels = new Map<string, TextChannel>();
 
+/** Vorhandene Kanäle: leeres Thema ergänzen, bei Embed-Kanälen das Schreibrecht der Leitung wegnehmen. Sonst bleibt alles, wie es ist. */
+async function tidy(existing: TextChannel, spec: ChannelSpec) {
+  if (spec.topic && !existing.topic) {
+    say("Thema", `#${spec.name}`);
+    if (!dry) await existing.setTopic(spec.topic, "Clan-Struktur");
+  }
+  if (spec.botOnly && !existing.permissionOverwrites.cache.get(guild.roles.everyone.id)?.deny.has("CreatePublicThreads")) {
+    say("keine Threads", `#${spec.name}`);
+    if (!dry) await existing.permissionOverwrites.edit(guild.roles.everyone, { SendMessages: false, CreatePublicThreads: false, CreatePrivateThreads: false, SendMessagesInThreads: false }, { reason: "Clan-Struktur" });
+  }
+  const leitung = roles.get("leitung");
+  if (spec.botOnly && leitung && existing.permissionOverwrites.cache.get(leitung.id)?.allow.has("SendMessages")) {
+    say("nur Bot", `#${spec.name}`);
+    if (!dry) await existing.permissionOverwrites.edit(leitung, { SendMessages: null }, { reason: "Clan-Struktur" });
+  }
+}
+
 const find = (name: string, type: ChannelType, parentId: string | null) =>
   channels.find((channel) => channel !== null && channel.type === type && channel.name.toLowerCase() === name.toLowerCase().replace(/ /g, "-") && channel.parentId === parentId)
   ?? channels.find((channel) => channel !== null && channel.type === type && channel.name.toLowerCase() === name.toLowerCase() && channel.parentId === parentId);
@@ -63,12 +80,15 @@ for (const category of CATEGORIES) {
     const existing = find(channel.name, type, parent?.id ?? null);
     if (existing) {
       say("vorhanden", `Kanal ${channel.name}`);
-      if (existing.type === ChannelType.GuildText) textChannels.set(channel.name, existing);
+      if (existing.type === ChannelType.GuildText) {
+        textChannels.set(channel.name, existing);
+        await tidy(existing, channel);
+      }
       continue;
     }
     say("neu", `Kanal ${channel.name}`);
     if (!dry && parent) {
-      const created = await guild.channels.create({ name: channel.name, type, parent: parent.id, permissionOverwrites: resolve(channelOverwrites(category, channel)), reason: "Clan-Struktur" });
+      const created = await guild.channels.create({ name: channel.name, type, parent: parent.id, ...(channel.topic ? { topic: channel.topic } : {}), permissionOverwrites: resolve(channelOverwrites(category, channel)), reason: "Clan-Struktur" });
       if (created.type === ChannelType.GuildText) textChannels.set(channel.name, created);
     }
   }
@@ -87,9 +107,15 @@ const store = new Store(config.databasePath);
 
 /** Postet eine Nachricht in einen Kanal, aber nur einmal: die ID steht in der Datenbank. Panels werden dem Bot für spätere Aktualisierungen bekannt gemacht. */
 async function fill(channelName: string, key: "welcome_message_id" | "rules_message_id" | `${PanelKind}_message_id`, build: () => Parameters<TextChannel["send"]>[0], panel?: PanelKind) {
-  if (store.getSetting(key)) return say("vorhanden", `Inhalt in #${channelName}`);
-  say("füllen", `#${channelName}`);
   const channel = textChannels.get(channelName);
+  const known = store.getSetting(key);
+  // Panels aktualisiert der Bot selbst, Willkommen und Regeln kommen aus dem Code und werden bei jedem Lauf angeglichen.
+  if (known && panel) return say("vorhanden", `Panel in #${channelName}`);
+  if (known) {
+    say("angleichen", `#${channelName}`);
+    if (!dry && channel && await channel.messages.edit(known, build() as MessageEditOptions).then(() => true, () => false)) return;
+    if (dry || !channel) return;
+  } else say("füllen", `#${channelName}`);
   if (dry || !channel) return;
   const posted = await channel.send(build());
   store.setSetting(key, posted.id);
