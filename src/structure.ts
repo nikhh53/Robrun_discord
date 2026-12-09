@@ -8,10 +8,14 @@ export interface RoleSpec {
   name: string;
   permissions: PermissionsString[];
   mentionable: boolean;
+  color: number;
+  /** In der Mitgliederliste getrennt anzeigen. */
+  hoist: boolean;
 }
 
 export interface ChannelSpec {
   name: string;
+  emoji: string;
   kind: "text" | "voice";
   /** Nur die Leitung schreibt. */
   readOnly?: boolean;
@@ -25,6 +29,7 @@ export interface ChannelSpec {
 
 export interface CategorySpec {
   name: string;
+  emoji: string;
   /** Wer die Kategorie sieht. Für alle anderen ist sie unsichtbar. */
   viewers: RoleKey[];
   channels: ChannelSpec[];
@@ -38,53 +43,57 @@ export interface Overwrite {
 }
 
 export const ROLES: RoleSpec[] = [
-  { key: "leitung", name: "Leitung", permissions: ["ManageMessages", "ModerateMembers", "ManageEvents", "CreateInstantInvite"], mentionable: false },
-  { key: "mitglied", name: "Mitglied", permissions: [], mentionable: false },
-  { key: "gast", name: "Gast", permissions: [], mentionable: false },
-  { key: "updates", name: "Clan-Updates", permissions: [], mentionable: true }
+  { key: "leitung", name: "Leitung", permissions: ["ManageMessages", "ModerateMembers", "ManageEvents", "CreateInstantInvite"], mentionable: false, color: 0xffffff, hoist: true },
+  { key: "mitglied", name: "Mitglied", permissions: [], mentionable: false, color: 0xcfcfcf, hoist: true },
+  { key: "gast", name: "Gast", permissions: [], mentionable: false, color: 0x7a7a7a, hoist: false },
+  { key: "updates", name: "Clan-Updates", permissions: [], mentionable: true, color: 0xa8a8a8, hoist: false }
 ];
 
 export const CATEGORIES: CategorySpec[] = [
   {
     name: "START",
+    emoji: "🏁",
     viewers: ["gast", "mitglied", "leitung"],
     channels: [
-      { name: "willkommen", kind: "text", botOnly: true, topic: "Begrüßung und Überblick über alle Kanäle" },
-      { name: "regeln", kind: "text", botOnly: true, topic: "Die Clan-Regeln, bitte einmal lesen" },
-      { name: "ankuendigungen", kind: "text", readOnly: true, topic: "Wichtiges von der Leitung, Ping nur an Clan-Updates" }
+      { name: "willkommen", emoji: "👋", kind: "text", botOnly: true, topic: "Begrüßung und Überblick über alle Kanäle" },
+      { name: "regeln", emoji: "📜", kind: "text", botOnly: true, topic: "Die Clan-Regeln, bitte einmal lesen" },
+      { name: "ankuendigungen", emoji: "📣", kind: "text", readOnly: true, topic: "Wichtiges von der Leitung, Ping nur an Clan-Updates" }
     ]
   },
   {
     name: "CLAN",
+    emoji: "🏰",
     viewers: ["mitglied", "leitung"],
     channels: [
-      { name: "info", kind: "text", botOnly: true, topic: "Wer lagert was, Plan der nächsten 7 Tage, Hinweise der Leitung" },
-      { name: "settlements", kind: "text", botOnly: true, topic: "Trag hier deinen Distrikt und deine Platznummer ein" },
-      { name: "bestand", kind: "text", botOnly: true, topic: "Trag hier ein, was du lagerst, z. B. Decoder" },
-      { name: "allgemein", kind: "text", alsoVisibleTo: ["gast"], topic: "Chat für alle, auch für Gäste" },
-      { name: "run-planung", kind: "text", topic: "Absprachen zu Runs: wer kommt, wann, was mitbringen" },
-      { name: "beute-und-ziele", kind: "text", topic: "Beute, Handel und Wochenziele" },
-      { name: "tipps-und-routen", kind: "text", topic: "Routen, Ernte und Taktiken, ein Thema pro Beitrag" },
-      { name: "screenshots-clips", kind: "text", topic: "Bilder und Clips aus dem Spiel" },
-      { name: "offtopic", kind: "text", topic: "Alles, was nicht zum Spiel gehört" }
+      { name: "info", emoji: "🧭", kind: "text", botOnly: true, topic: "Wer lagert was, Plan der nächsten 7 Tage, Hinweise der Leitung" },
+      { name: "settlements", emoji: "🏘️", kind: "text", botOnly: true, topic: "Trag hier deinen Distrikt und deine Platznummer ein" },
+      { name: "bestand", emoji: "📦", kind: "text", botOnly: true, topic: "Trag hier ein, was du lagerst, z. B. Decoder" },
+      { name: "allgemein", emoji: "💬", kind: "text", alsoVisibleTo: ["gast"], topic: "Chat für alle, auch für Gäste" },
+      { name: "run-planung", emoji: "🗓️", kind: "text", topic: "Absprachen zu Runs: wer kommt, wann, was mitbringen" },
+      { name: "beute-und-ziele", emoji: "🎯", kind: "text", topic: "Beute, Handel und Wochenziele" },
+      { name: "tipps-und-routen", emoji: "🧠", kind: "text", topic: "Routen, Ernte und Taktiken, ein Thema pro Beitrag" },
+      { name: "screenshots-clips", emoji: "📸", kind: "text", topic: "Bilder und Clips aus dem Spiel" },
+      { name: "offtopic", emoji: "🎲", kind: "text", topic: "Alles, was nicht zum Spiel gehört" }
     ]
   },
   {
     name: "SPRACHE",
+    emoji: "🔊",
     viewers: ["mitglied", "leitung"],
     channels: [
-      { name: "Lobby", kind: "voice", alsoVisibleTo: ["gast"] },
-      { name: "Run-Gruppe 1", kind: "voice" },
-      { name: "Run-Gruppe 2", kind: "voice" },
-      { name: "AFK", kind: "voice" }
+      { name: "Lobby", emoji: "🎧", kind: "voice", alsoVisibleTo: ["gast"] },
+      { name: "Run-Gruppe 1", emoji: "🏃", kind: "voice" },
+      { name: "Run-Gruppe 2", emoji: "🏃", kind: "voice" },
+      { name: "AFK", emoji: "💤", kind: "voice" }
     ]
   },
   {
     name: "LEITUNG",
+    emoji: "🛡️",
     viewers: ["leitung"],
     channels: [
-      { name: "leitung", kind: "text", topic: "Interne Absprachen der Leitung" },
-      { name: "mod-log", kind: "text", topic: "Protokolle und Vorfälle" }
+      { name: "leitung", emoji: "🛡️", kind: "text", topic: "Interne Absprachen der Leitung" },
+      { name: "mod-log", emoji: "📋", kind: "text", topic: "Protokolle und Vorfälle" }
     ]
   }
 ];
@@ -115,4 +124,21 @@ export function channelOverwrites(category: CategorySpec, channel: ChannelSpec):
     entry("leitung").allow.push("SendMessages");
   }
   return result;
+}
+
+const SEPARATOR = "｜";
+
+/** Name, wie ihn Discord anzeigt: Emoji, Trennstrich, Name. Textkanäle schreibt Discord klein und mit Bindestrichen. */
+export function channelTitle(channel: ChannelSpec): string {
+  const title = `${channel.emoji}${SEPARATOR}${channel.name}`;
+  return channel.kind === "text" ? title.toLowerCase().replace(/ /g, "-") : title;
+}
+
+export function categoryTitle(category: CategorySpec): string {
+  return `${category.emoji} ${category.name}`;
+}
+
+/** Namen, unter denen es den Kanal vor der Emoji-Umbenennung gab. */
+export function legacyNames(channel: ChannelSpec): string[] {
+  return [channel.name.toLowerCase().replace(/ /g, "-"), channel.name.toLowerCase()];
 }

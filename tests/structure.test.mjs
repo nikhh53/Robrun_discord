@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CATEGORIES, categoryOverwrites, channelOverwrites, ROLES } from "../dist/structure.js";
+import { CATEGORIES, categoryOverwrites, categoryTitle, channelOverwrites, channelTitle, legacyNames, ROLES } from "../dist/structure.js";
 
 const category = (name) => CATEGORIES.find((entry) => entry.name === name);
 const channel = (categoryName, name) => category(categoryName).channels.find((entry) => entry.name === name);
@@ -69,4 +69,24 @@ test("Jeder Textkanal hat ein Thema in einer Zeile", () => {
       assert.ok(entry.topic && entry.topic.length <= 120 && !entry.topic.includes("\n"), entry.name);
     }
   }
+});
+
+test("Anzeigenamen: Emoji, Trennstrich, bei Textkanälen klein, und eindeutig", () => {
+  const titles = CATEGORIES.flatMap((spec) => spec.channels.map((entry) => channelTitle(entry).toLowerCase()));
+  assert.equal(new Set(titles).size, titles.length);
+  assert.equal(channelTitle(channel("START", "regeln")), "📜｜regeln");
+  assert.equal(channelTitle(channel("CLAN", "beute-und-ziele")), "🎯｜beute-und-ziele");
+  assert.equal(channelTitle(channel("SPRACHE", "Run-Gruppe 1")), "🏃｜Run-Gruppe 1");
+  assert.equal(categoryTitle(category("CLAN")), "🏰 CLAN");
+  for (const title of titles) assert.ok(title.length <= 100);
+});
+
+test("Alte Namen vor der Umbenennung werden wiedererkannt", () => {
+  assert.deepEqual(legacyNames(channel("SPRACHE", "Run-Gruppe 1")), ["run-gruppe-1", "run-gruppe 1"]);
+  assert.deepEqual(legacyNames(channel("CLAN", "info")), ["info", "info"]);
+});
+
+test("Rollen haben Farbe, Leitung und Mitglied stehen getrennt in der Liste", () => {
+  for (const role of ROLES) assert.ok(role.color > 0);
+  assert.deepEqual(ROLES.filter((role) => role.hoist).map((role) => role.key), ["leitung", "mitglied"]);
 });

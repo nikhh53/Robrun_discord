@@ -33,8 +33,9 @@ export const NO_SETTLEMENT = "none";
 // Discord erlaubt in einer Components-v2-Nachricht insgesamt 4000 Zeichen Text.
 const TEXT_BUDGET = 3600;
 const TIER_BUDGET = 1100;
-const ACCENT = 0x2f9e6b;
-const TIER_COLORS: Record<number, number> = { 1: 0x2f9e6b, 2: 0xe0a030, 3: 0x8b5cf6 };
+// Schwarz-Weiß wie das Nemesis-Logo: Stufen unterscheiden sich nur im Grauton.
+const ACCENT = 0xe0e0e0;
+const TIER_COLORS: Record<number, number> = { 1: 0x7a7a7a, 2: 0xb8b8b8, 3: 0xffffff };
 const BAR_LENGTH = 10;
 const LIST_MAX_LENGTH = 1500;
 const MODAL_TITLE_NAME = 30;
