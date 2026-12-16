@@ -1,12 +1,13 @@
 import {
-  ChannelType, Client, Events, GatewayIntentBits, MessageFlags, RESTJSONErrorCodes, SlashCommandBuilder,
-  type ButtonInteraction, type ChatInputCommandInteraction, type Interaction, type ModalSubmitInteraction, type StringSelectMenuInteraction
+  ChannelType, Client, Events, GatewayIntentBits, MessageFlags, PermissionFlagsBits, RESTJSONErrorCodes, SlashCommandBuilder,
+  type ButtonInteraction, type GuildMember, type ChatInputCommandInteraction, type Interaction, type ModalSubmitInteraction, type StringSelectMenuInteraction
 } from "discord.js";
 import type { Config } from "./config.js";
 import { berlinToday } from "./dates.js";
 import { parseAmount, parseItems, parsePlan, parsePlot, parseSettlements } from "./lists.js";
 import {
-  amountModal, bestandPanel, IDS, infoPanel, itemsModal, NO_SETTLEMENT, notesModal, planModal, plotModal, settlementPanel, settlementsModal
+  amountModal, bestandPanel, IDS, infoPanel, itemsModal, joinCard, NO_SETTLEMENT, notesModal, planModal, plotModal, settlementPanel, settlementsModal,
+  welcomeMessage
 } from "./panels.js";
 import type { PanelKind, Store } from "./store.js";
 
@@ -22,6 +23,12 @@ const commands = [
     .addSubcommand((sub) => sub.setName("info").setDescription("Das Info-Panel (Lager, Plan, Hinweise) in diesem Kanal anlegen"))
 ];
 
+/** Rechte, die eine Rolle zur Team-Rolle machen. Solche Rollen vergibt der Bot nie. */
+const STAFF_PERMISSIONS = [
+  PermissionFlagsBits.Administrator, PermissionFlagsBits.ManageGuild, PermissionFlagsBits.ManageRoles, PermissionFlagsBits.ManageChannels,
+  PermissionFlagsBits.ManageMessages, PermissionFlagsBits.KickMembers, PermissionFlagsBits.BanMembers, PermissionFlagsBits.ModerateMembers
+];
+
 const ephemeral = (content: string) => ({ content, flags: MessageFlags.Ephemeral as const });
 
 function hasRole(interaction: Interaction, roleId: string): boolean {
@@ -30,7 +37,7 @@ function hasRole(interaction: Interaction, roleId: string): boolean {
 }
 
 export class ClanBot {
-  private readonly client = new Client({ intents: [GatewayIntentBits.Guilds] });
+  private readonly client = new Client({ intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers] });
 
   constructor(private readonly config: Config, private readonly store: Store) {
     this.client.once(Events.ClientReady, (client) => {
@@ -48,6 +55,7 @@ export class ClanBot {
         void this.refreshPanel("info").catch((error: unknown) => console.error("Info-Panel konnte nicht aktualisiert werden", error));
       }, DAY_CHECK_INTERVAL_MS);
     });
+    this.client.on(Events.GuildMemberAdd, (member) => void this.askAboutNewMember(member).catch((error: unknown) => console.error("Beitritt konnte nicht gemeldet werden", error)));
     this.client.on(Events.InteractionCreate, (interaction) => void this.handle(interaction).catch(async (error: unknown) => {
       console.error("Interaktion fehlgeschlagen", error);
       if (interaction.isRepliable() && !interaction.replied && !interaction.deferred) {
@@ -73,6 +81,9 @@ export class ClanBot {
     if (interaction.guildId !== this.config.guildId) {
       await interaction.reply(ephemeral("Dieser Bot ist nur für den Clan-Server."));
       return;
+    }
+    if (interaction.isButton() && (interaction.customId.startsWith(IDS.joinYes) || interaction.customId.startsWith(IDS.joinNo))) {
+      return this.answerJoin(interaction);
     }
     if (!this.isAdmin(interaction) && !hasRole(interaction, this.config.memberRoleId)) {
       await interaction.reply(ephemeral("Das ist nur für Clan-Mitglieder."));
@@ -117,6 +128,56 @@ export class ClanBot {
     this.store.setSetting(`${kind}_channel_id`, channel.id);
     this.store.setSetting(`${kind}_message_id`, posted.id);
     await interaction.reply(ephemeral("Das Panel steht. Änderungen erscheinen dort automatisch."));
+  }
+
+  /** Neue bekommen die Gast-Rolle (ohne Rechte), die Leitung entscheidet per Knopf, ob sie Mitglied sind. */
+  private async askAboutNewMember(member: GuildMember): Promise<void> {
+    if (member.guild.id !== this.config.guildId || member.user.bot) return;
+    await member.roles.add(this.config.guestRoleId).catch((error: unknown) => console.warn("Gast-Rolle konnte nicht vergeben werden", error));
+    const channel = await this.client.channels.fetch(this.config.leadershipChannelId);
+    if (channel?.type !== ChannelType.GuildText) throw new Error("LEADERSHIP_CHANNEL_ID ist kein Textkanal");
+    await channel.send(joinCard(member.id));
+  }
+
+  private async answerJoin(interaction: ButtonInteraction): Promise<void> {
+    if (!this.isAdmin(interaction)) {
+      await interaction.reply(ephemeral("Das darf nur die Leitung."));
+      return;
+    }
+    const isMember = interaction.customId.startsWith(IDS.joinYes);
+    const userId = interaction.customId.slice((isMember ? IDS.joinYes : IDS.joinNo).length);
+    const guild = interaction.guild;
+    const member = await guild?.members.fetch(userId).catch((error: unknown) => {
+      if ((error as { code?: number }).code === RESTJSONErrorCodes.UnknownMember) return null;
+      throw error;
+    });
+    if (!guild || !member) {
+      await interaction.update(joinCard(userId, { left: true }));
+      return;
+    }
+    if (isMember) {
+      const role = guild.roles.cache.get(this.config.memberRoleId) ?? await guild.roles.fetch(this.config.memberRoleId);
+      if (!role || role.permissions.any(STAFF_PERMISSIONS)) {
+        await interaction.reply(ephemeral("Die Mitglieder-Rolle hat Team-Rechte oder fehlt. Die vergibt der Bot nicht."));
+        return;
+      }
+      const alreadyMember = member.roles.cache.has(role.id);
+      await member.roles.add(role);
+      await member.roles.remove(this.config.guestRoleId).catch(() => undefined);
+      if (!alreadyMember) await this.welcome(userId);
+    } else {
+      await member.roles.add(this.config.guestRoleId);
+    }
+    await interaction.update(joinCard(userId, { member: isMember, byUserId: interaction.user.id }));
+  }
+
+  private async welcome(userId: string): Promise<void> {
+    const channel = await this.client.channels.fetch(this.config.welcomeChannelId).catch(() => null);
+    if (channel?.type !== ChannelType.GuildText) {
+      console.warn("WELCOME_CHANNEL_ID ist kein Textkanal, Begrüßung entfällt");
+      return;
+    }
+    await channel.send(welcomeMessage(userId)).catch((error: unknown) => console.warn("Begrüßung konnte nicht gesendet werden", error));
   }
 
   private async chooseSettlement(interaction: StringSelectMenuInteraction): Promise<void> {
