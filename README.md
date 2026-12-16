@@ -9,7 +9,7 @@ Discord-Bot für den Rob-Run-Clan (inoffiziell, nicht mit dem Entwickler des Spi
 
 Alles sind Components-v2-Panels in einem Kanal. Die Leitung legt sie mit `/clan settlements`, `/clan bestand` und `/clan info` an und pflegt die Listen über die Knöpfe im Panel.
 
-Technik: TypeScript, discord.js, `node:sqlite`, Docker Compose. Keine privilegierten Intents, keine laufenden Kosten.
+Technik: TypeScript, discord.js, `node:sqlite`, Docker Compose. Nur der Intent „Server Members“, keine laufenden Kosten.
 
 ```bash
 npm install

@@ -9,6 +9,12 @@ export interface Config {
   adminRoleId: string;
   /** Clan-Mitglieder: dürfen sich eintragen. Die Leitung darf immer. */
   memberRoleId: string;
+  /** Eingeladene vor der Aufnahme. Bei "Nein" bleibt die Person hier. */
+  guestRoleId: string;
+  /** Leitungs-Kanal: hier fragt der Bot bei jedem Neuen, ob er Mitglied ist. */
+  leadershipChannelId: string;
+  /** Hier begrüßt der Bot neue Mitglieder, nachdem die Leitung "Ja" gedrückt hat. */
+  welcomeChannelId: string;
 }
 
 function snowflake(env: NodeJS.ProcessEnv, name: string): string {
@@ -26,6 +32,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     guildId: snowflake(env, "DISCORD_GUILD_ID"),
     adminRoleId: snowflake(env, "ADMIN_ROLE_ID"),
     memberRoleId: snowflake(env, "MEMBER_ROLE_ID"),
+    guestRoleId: snowflake(env, "GUEST_ROLE_ID"),
+    leadershipChannelId: snowflake(env, "LEADERSHIP_CHANNEL_ID"),
+    welcomeChannelId: snowflake(env, "WELCOME_CHANNEL_ID"),
     databasePath: env.DATABASE_PATH?.trim() || "/data/clanbot.db"
   };
 }

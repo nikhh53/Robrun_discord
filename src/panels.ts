@@ -25,7 +25,10 @@ export const IDS = {
   // Mit angehängter Item-ID, z. B. "cl:amount:3".
   amountModal: "cl:amount:",
   amountText: "cl:amount:text",
-  amountUser: "cl:amount:user"
+  amountUser: "cl:amount:user",
+  // Mit angehängter Person, z. B. "cl:join:yes:123…".
+  joinYes: "cl:join:yes:",
+  joinNo: "cl:join:no:"
 } as const;
 
 export const NO_SETTLEMENT = "none";
@@ -229,4 +232,34 @@ export function notesModal(notes: string): ModalBuilder {
       new TextInputBuilder().setCustomId(IDS.notesText).setStyle(TextInputStyle.Paragraph).setRequired(false).setMaxLength(NOTES_MAX_LENGTH).setValue(notes)
     )
   );
+}
+
+export type JoinAnswer = { member: boolean; byUserId: string } | { left: true };
+
+/** Frage an die Leitung bei einem Beitritt. Nach der Antwort entfallen die Knöpfe. */
+export function joinCard(userId: string, answer?: JoinAnswer): Message {
+  const container = new ContainerBuilder().setAccentColor(ACCENT);
+  if (!answer) {
+    container.addTextDisplayComponents(text(`## 👋 Neu auf dem Server\n${mention(userId)} ist beigetreten. Ist die Person Mitglied im Clan?`));
+    container.addActionRowComponents(new ActionRowBuilder<ButtonBuilder>().addComponents(
+      new ButtonBuilder().setCustomId(IDS.joinYes + userId).setLabel("Ja, Mitglied").setStyle(ButtonStyle.Success),
+      new ButtonBuilder().setCustomId(IDS.joinNo + userId).setLabel("Nein, Gast").setStyle(ButtonStyle.Secondary)
+    ));
+  } else if ("left" in answer) {
+    container.addTextDisplayComponents(text(`## 👋 Neu auf dem Server\n${mention(userId)} hat den Server schon wieder verlassen.`));
+  } else {
+    container.addTextDisplayComponents(text(answer.member
+      ? `## ✅ Mitglied\n${mention(userId)} ist jetzt Mitglied. Bestätigt von ${mention(answer.byUserId)}.`
+      : `## 👤 Gast\n${mention(userId)} bleibt Gast. Entschieden von ${mention(answer.byUserId)}.`));
+  }
+  return message(container);
+}
+
+/** Begrüßung in #willkommen, sobald die Leitung "Ja" gedrückt hat. */
+export function welcomeMessage(userId: string): Message {
+  return message(new ContainerBuilder().setAccentColor(ACCENT).addTextDisplayComponents(text(
+    `## 🎉 Willkommen im Clan, ${mention(userId)}!\n`
+    + "Schön, dass du da bist. Schau kurz in die Regeln, dann kannst du direkt loslegen:\n"
+    + "🏘️ Trag dein **Settlement** ein\n📦 Sag uns, was du im **Bestand** hast\n💬 Und quatsch einfach mit, wir beißen nicht."
+  )));
 }

@@ -5,9 +5,9 @@ Jeder `docker compose`-Befehl braucht `--env-file .env.production`, sonst bricht
 
 ## Einmalig im Discord Developer Portal
 
-1. Neue Application anlegen, unter „Bot“ den Token erzeugen. Keine privilegierten Intents einschalten.
-2. Bot einladen über OAuth2 → URL Generator mit den Scopes `bot` und `applications.commands`. Rechte: Kanäle ansehen und Nachrichten senden. Mehr braucht der Bot nicht, auch das Ändern und Löschen der eigenen Panel-Nachricht geht damit.
-3. Auf dem Clan-Server Entwicklermodus einschalten und diese IDs kopieren: Server, Rolle der Leitung (`ADMIN_ROLE_ID`), Rolle der Mitglieder (`MEMBER_ROLE_ID`).
+1. Neue Application anlegen, unter „Bot“ den Token erzeugen. Unter „Privileged Gateway Intents“ nur **Server Members Intent** einschalten (für die Beitritts-Meldung), sonst nichts.
+2. Bot einladen über OAuth2 → URL Generator mit den Scopes `bot` und `applications.commands`. Rechte: Kanäle ansehen, Nachrichten senden und **Rollen verwalten**. Die Bot-Rolle muss in der Rollenliste über Mitglied und Gast stehen, aber unter Leitung. Mitglied und Gast dürfen keine Team-Rechte haben, sonst vergibt der Bot sie nicht.
+3. Auf dem Clan-Server Entwicklermodus einschalten und diese IDs kopieren: Server, Rolle der Leitung (`ADMIN_ROLE_ID`), Rolle der Mitglieder (`MEMBER_ROLE_ID`), Rolle Gast (`GUEST_ROLE_ID`), den Leitungs-Kanal (`LEADERSHIP_CHANNEL_ID`) und `#willkommen` (`WELCOME_CHANNEL_ID`).
 
 ## Erstes Mal
 
@@ -27,6 +27,10 @@ Im Log muss `Angemeldet als …` stehen. Danach auf dem Clan-Server in den passe
 2. `/clan bestand` und über „Items verwalten“ die Items eintragen, z. B. `Decoder | 10` (nach dem `|` das Soll, optional).
 3. `/clan info`, dann über „Plan verwalten“ den Plan (`10.12. 20:00 | Raid`) und über „Hinweise bearbeiten“ einen Freitext. Der Plan zeigt die nächsten 7 Tage, vergangene Einträge entfallen von selbst.
 
+
+## Neue Mitglieder
+
+Wer dem Server beitritt, bekommt automatisch die Gast-Rolle. Im Leitungs-Kanal fragt der Bot „Ist die Person Mitglied im Clan?“. Nur die Leitung kann antworten: **Ja** gibt die Rolle Mitglied (Gast entfällt) und der Bot begrüßt in `#willkommen`, **Nein** lässt die Person Gast. Die Knöpfe funktionieren auch nach einem Neustart.
 
 ## Update
 
