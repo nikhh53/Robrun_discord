@@ -29,3 +29,32 @@ test("Willkommen listet jeden Kanal mit Thema, aber nicht die Leitung", () => {
   assert.doesNotMatch(text, /#mod-log/);
   assert.doesNotMatch(text, /#leitung/);
 });
+
+test("Beitritts-Karte hat Ja/Nein mit der Person in der ID und ihr Banner, nach der Antwort keine Knöpfe", async () => {
+  const { joinCard } = await import("../dist/texts.js");
+  const A = "111111111111111111";
+  const B = "222222222222222222";
+  const json = (message) => JSON.stringify(message.components.map((component) => component.toJSON()));
+  const open = joinCard(A);
+  assert.match(json(open), new RegExp(`cl:join:yes:${A}`));
+  assert.match(json(open), new RegExp(`cl:join:no:${A}`));
+  assert.equal(open.files[0].name, "beitritt.png");
+  const yes = joinCard(A, { member: true, byUserId: B });
+  const no = joinCard(A, { member: false, byUserId: B });
+  assert.doesNotMatch(json(yes), /cl:join/);
+  assert.equal(yes.files[0].name, "mitglied.png");
+  assert.equal(no.files[0].name, "gast.png");
+  assert.match(json(no), /bleibt \*\*Gast\*\*/);
+  assert.match(json(joinCard(A, { left: true })), /verlassen/);
+  for (const message of [open, yes, no]) assert.deepEqual(message.allowedMentions, { parse: [] });
+});
+
+test("Begrüßung nach Ja pingt niemanden, nennt die Person und hat ihr Banner", async () => {
+  const { memberWelcome } = await import("../dist/texts.js");
+  const message = memberWelcome("111111111111111111", new Map([["settlements", "323456789012345678"]]));
+  assert.match(content(message), /<@111111111111111111>/);
+  assert.match(content(message), /<#323456789012345678>/);
+  assert.ok(content(message).length < 4000);
+  assert.equal(message.files[0].name, "willkommen-mitglied.png");
+  assert.deepEqual(message.allowedMentions, { parse: [] });
+});
