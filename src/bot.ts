@@ -1,12 +1,13 @@
 import {
   ChannelType, Client, Events, GatewayIntentBits, MessageFlags, PermissionFlagsBits, RESTJSONErrorCodes, SlashCommandBuilder,
-  type ButtonInteraction, type GuildMember, type ChatInputCommandInteraction, type Interaction, type ModalSubmitInteraction, type StringSelectMenuInteraction
+  type ButtonInteraction, type Guild, type GuildMember, type ChatInputCommandInteraction, type Interaction, type ModalSubmitInteraction, type StringSelectMenuInteraction
 } from "discord.js";
 import type { Config } from "./config.js";
 import { berlinToday } from "./dates.js";
 import { parseAmount, parseItems, parsePlan, parsePlot, parseSettlements } from "./lists.js";
-import { amountModal, IDS, itemsModal, joinCard, NO_SETTLEMENT, notesModal, planModal, plotModal, settlementsModal, welcomeMessage } from "./panels.js";
+import { amountModal, IDS, itemsModal, NO_SETTLEMENT, notesModal, planModal, plotModal, settlementsModal } from "./panels.js";
 import { renderPanel } from "./render.js";
+import { joinCard, memberWelcome } from "./texts.js";
 import type { PanelKind, Store } from "./store.js";
 
 const CLEANUP_INTERVAL_MS = 6 * 60 * 60 * 1000;
@@ -150,7 +151,7 @@ export class ClanBot {
       throw error;
     });
     if (!guild || !member) {
-      await interaction.update(joinCard(userId, { left: true }));
+      await interaction.update({ ...joinCard(userId, { left: true }), attachments: [] });
       return;
     }
     if (isMember) {
@@ -162,20 +163,31 @@ export class ClanBot {
       const alreadyMember = member.roles.cache.has(role.id);
       await member.roles.add(role);
       await member.roles.remove(this.config.guestRoleId).catch(() => undefined);
-      if (!alreadyMember) await this.welcome(userId);
+      if (!alreadyMember) await this.welcome(guild, userId);
     } else {
       await member.roles.add(this.config.guestRoleId);
     }
-    await interaction.update(joinCard(userId, { member: isMember, byUserId: interaction.user.id }));
+    await interaction.update({ ...joinCard(userId, { member: isMember, byUserId: interaction.user.id }), attachments: [] });
   }
 
-  private async welcome(userId: string): Promise<void> {
+  private async welcome(guild: Guild, userId: string): Promise<void> {
     const channel = await this.client.channels.fetch(this.config.welcomeChannelId).catch(() => null);
     if (channel?.type !== ChannelType.GuildText) {
       console.warn("WELCOME_CHANNEL_ID ist kein Textkanal, Begrüßung entfällt");
       return;
     }
-    await channel.send(welcomeMessage(userId)).catch((error: unknown) => console.warn("Begrüßung konnte nicht gesendet werden", error));
+    await channel.send(memberWelcome(userId, this.channelIds(guild))).catch((error: unknown) => console.warn("Begrüßung konnte nicht gesendet werden", error));
+  }
+
+  /** Kanal-Links für die Begrüßung: Namen aus der Struktur, auch wenn ein Emoji davorsteht. */
+  private channelIds(guild: Guild): Map<string, string> {
+    const ids = new Map<string, string>();
+    for (const channel of guild.channels.cache.values()) {
+      if (channel.type !== ChannelType.GuildText) continue;
+      const name = channel.name.replace(/^[^a-z0-9]+/i, "");
+      ids.set(name, channel.id);
+    }
+    return ids;
   }
 
   private async chooseSettlement(interaction: StringSelectMenuInteraction): Promise<void> {

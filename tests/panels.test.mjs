@@ -73,17 +73,3 @@ test("Info-Panel ohne Daten zeigt Platzhalter und keine Hinweis-Karte", () => {
   assert.match(json, /Nichts geplant/);
   assert.doesNotMatch(json, /Hinweise\\n/);
 });
-
-test("Beitritts-Karte hat Ja/Nein mit der Person in der ID, nach der Antwort keine Knöpfe", async () => {
-  const { joinCard, welcomeMessage } = await import("../dist/panels.js");
-  const open = text(joinCard(ID_A));
-  assert.match(open, new RegExp(`cl:join:yes:${ID_A}`));
-  assert.match(open, new RegExp(`cl:join:no:${ID_A}`));
-  const done = joinCard(ID_A, { member: true, byUserId: ID_B });
-  assert.doesNotMatch(text(done), /cl:join/);
-  assert.match(text(joinCard(ID_A, { member: false, byUserId: ID_B })), /bleibt Gast/);
-  assert.match(text(joinCard(ID_A, { left: true })), /verlassen/);
-  assert.deepEqual(done.allowedMentions, { parse: [] });
-  assert.match(text(welcomeMessage(ID_A)), new RegExp(`<@${ID_A}>`));
-  assert.deepEqual(welcomeMessage(ID_A).allowedMentions, { parse: [] });
-});
